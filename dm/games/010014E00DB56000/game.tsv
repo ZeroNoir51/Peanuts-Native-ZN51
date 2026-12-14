@@ -43,3 +43,11 @@ mem_used	0x4a00000
 # ---- Shader split ----
 # no NVN shaders: the NVN tables stay empty (gl_shaders.py writes the GL library and its table, not the profile)
 shader_note	Digimon Story Cyber Sleuth: Complete Edition has no NVN shaders (its GLSL shaders go through the GL layer)
+
+# ---- Frame rate ----
+# Android GL path: the game asks swap interval 1 (60 fps) in its menus and 2 (30) from the story on, which the GL layer's pacer holds (vka_gl.c fps_target). A frame
+# limit from the launcher replaces that ask: 30, 60 and, on a 120 Hz panel, 120 (the pacer asks the window for the panel rate). Game owned keeps the game's own 60 / 30
+fps_limit_present	1
+fps_modes	30,60,120
+fps_limit_min	30
+fps_limit_max	120

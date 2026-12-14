@@ -1714,6 +1714,48 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Fix:** `DM_GL_STUBS=1` gives every name the layer lacks a stub of its own that reports its first call instead; `loader_census.py` lists what the code calls before the first boot.
 - **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md): glad asks for 2,956 names and stores each in a global its code reaches through the GOT; a census of the GOT slots the code loads outside the loader gives the 79 functions the game calls: buffers, vertex arrays, textures (2D and cube, S3TC), framebuffers and renderbuffers, programs with plain `glUniform*`, `glDrawElements` / `glDrawArrays`, and three compatibility calls (`glTexEnvi`, `glColorTable`, `glPixelTransferi`). No uniform buffers, instancing or buffer mapping. [Balatro](../../dm/games/0100CD801CE5E000/README.md) (SDK 18.3.2; one boot; the missing `glVertexAttrib4fv` above): LÖVE's glad stores each pointer straight into a global of its own (no GOT slot per name), and the code reaches those globals through GOT entries that hold their addresses, which it often keeps in callee-saved registers across a loop, or picks between with `csel` (`glEnableVertexAttribArray` or `glDisableVertexAttribArray`). `loader_census.py` follows registers in a straight line for that (adrp, add, loads through relocated GOT entries, `mov`, `csel`): 2,133 names asked, about 150 called.
 
+### A desktop OpenGL title on Android's OpenGL ES
+
+<!-- PEANUTS -->
+On Android the GL layer (`dm/gfx/vk_android/vka_gl.c`) forwards a title's EGL and GL calls to the system's OpenGL ES. A title written for NVIDIA's desktop GL 4.5 core profile needs these on the way; each holds for any such title, and none is a per-game rule.
+
+- **Symptom:** `eglCreateContext` fails with `EGL_BAD_MATCH` (0x3009); with a context, an assertion in the game's GL loader (glad, `main+0x5edaf8`); then a jump to address 0 (`lr=main+0x5edd5c`).
+- **Cause:** the game asks for context version 4.5, which no OpenGL ES has; glad reads its version with `strtol` from `GL_VERSION`, and `OpenGL ES 3.2 …` reads as 0; `glEnableVertexArrayAttrib` and the other desktop-only names have no ES function, so `eglGetProcAddress` gave a null pointer.
+- **Fix:** `vka_glattr.h` `vkg_context_attrs` maps a desktop major version of 4 and up to ES 3.2 and 3.3 to ES 3.0 (adding a minor version where the game named none); `glGetString(GL_VERSION)` answers in desktop form (`4.5.0 <the driver's>`, `vkg_desktop_version`) for a desktop context. The desktop-only calls get wrappers: `glEnableVertexArrayAttrib` (bind, enable, restore), `glClearDepth` (→ `glClearDepthf`), `glTexEnvi` (nothing on ES), `glColorTable` / `glPixelTransferi` (the palette, expanded to RGBA8 at the `GL_COLOR_INDEX` upload). The forward table holds 2,048 names (glad asks for 2,956).
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md) (the title, the DigiLab in 3D, both movies and the EDEN opening; AYN Odin 2 Portal, Mr Purple Turnip T31v1 and T30 as the Vulkan driver, the game's GL on the system's OpenGL ES, 2026-12-14). <!-- PEANUTS -->
+
+### Desktop GL uploads OpenGL ES refuses (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** black rectangles where the UI and some 3D surfaces should be; movies all green; `GL_INVALID_ENUM` / `GL_INVALID_OPERATION` after `glTexImage2D`.
+- **Cause:** ES takes only sized internal formats and fixed format / type pairs: `GL_RGBA` with `GL_BGRA` data, `GL_DEPTH_COMPONENT24` with float data, and the movie's unsized `GL_RED` / `GL_RG` planes (`glTexImage2D` then `glTexSubImage2D` each frame) are refused, and the textures stay empty.
+- **Fix:** `glTexImage2D` and `glTexSubImage2D` pick the sized format from the data's type (`es_internal_format`: `GL_RED` → `R8` / `R16F` / `R32F`, `GL_RG` → `RG8` …, float depth → `DEPTH_COMPONENT32F`) and swap BGRA rows to RGBA under the game's unpack alignment and row length (`bgra_to_rgba`). A red line names the first upload that is still refused (`upload_check`).
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md) (the title, the DigiLab in 3D, both movies and the EDEN opening; AYN Odin 2 Portal, Mr Purple Turnip T31v1 and T30 as the Vulkan driver, the game's GL on the system's OpenGL ES, 2026-12-14). <!-- PEANUTS -->
+
+### GLSL that the system's OpenGL ES compiler refuses (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** `'gl_Position' : reserved built-in name`, then `textureOffset: offset must be a constant expression`, in the compile log; the shader's draws missing.
+- **Cause:** the same GLSL NVIDIA's compiler accepts and glslang does not ([GLSL that NVIDIA's compiler accepts and glslang does not](#glsl-that-nvidias-compiler-accepts-and-glslang-does-not)), here compiled by the system's driver at run time.
+- **Fix:** `glShaderSource` joins the strings and, for a desktop context, rewrites them before ES compiles them (`vka_glsl_fix.h` `vkgs_fix`): a redeclared `out … gl_Position` (or a name `#define`d to it) is dropped, `texture2D` / `textureCube` and their `Lod` / `Proj` forms become `texture` / `textureLod` / `textureProj` in `#version 3xx es` code, and `textureOffset` with a variable offset becomes `texture(s, P + vec2(o) / vec2(textureSize(s, 0)))`. Tests: `t_android_glsl_fix.c`, `t_android_glattr.c`.
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md) (the title, the DigiLab in 3D, both movies and the EDEN opening; AYN Odin 2 Portal, Mr Purple Turnip T31v1 and T30 as the Vulkan driver, the game's GL on the system's OpenGL ES, 2026-12-14). <!-- PEANUTS -->
+
+### A GL title's swap interval, the frame limit and the panel's rate (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** the story ran at 60 fps where the game asks for 30; the launcher's frame limit did nothing to a GL title; at a 120 fps limit the title stayed at 60, and the log repeated `freed from the panel's vsync` on every frame.
+- **Cause:** Adreno's EGL refuses `eglSwapInterval(2)` (`EGL_BAD_PARAMETER`), so the panel paced at 1; the host's frame limiter waits only on the NVN present (`hle_fpslock.c` `fps_limit_wait`); the GL pacer asked the window for the rate it measured, which cannot rise above the panel's current one; and the game sets its interval before every swap, which put the driver's interval back each frame for the pacer to undo.
+- **Fix:** the GL pacer (`vka_gl.c` `fps_target`) holds the launcher's frame limit (`nxhost_fps_limit_get`, with the thermal hold) and otherwise the rate the game's interval means at 60 Hz (60 / interval); above 60 it asks the window for the limit itself (`vote_frame_rate`); once it holds an interval of its own, the game's later asks only name its rate (`eglSwapInterval`). A GL title offers caps with `fps_limit_present 1` and `fps_modes`.
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md): Game owned keeps its 60 in menus and 30 in the story (33.3 ms frames); a 30 fps limit and a 120 fps limit (on a 120 Hz panel) played at the game's speed; 60 is offered and was not tried on its own. <!-- PEANUTS -->
+
+### A GL title's window surface follows its layer's size (Android)
+
+<!-- PEANUTS -->
+- **Symptom:** after a docked → handheld switch the picture fills only the lower-left two thirds of the screen.
+- **Cause:** the window surface was sized to the launcher's window (1920x1080) and kept when the game destroyed and re-created it; the game draws at its new `vi::CreateLayer` size (1280x720 handheld), so a 1280x720 frame sat in a 1920x1080 buffer.
+- **Fix:** `vka_gl.c` `take_window_at` sizes the buffers to the game's layer (`hle_vi.c` `dm_vi_layer_size`), which the compositor scales to the window, as the Mac host's surface is the layer's size; when the game re-creates its surface at a new layer size, `resize_window_surface` takes its context off the old surface, destroys it, makes the new one and puts the context back on it.
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md): docked and handheld switches both ways, the picture full-screen each time. <!-- PEANUTS -->
+
 ### GLSL source translated offline and found by hash
 
 - Shaders are GLSL source compiled at run time with `glShaderSource` / `glCompileShader`. `gl_shaders.py` translates them offline: glslang (`-V -R`: relaxed Vulkan rules gather the loose uniforms into one `gl_DefaultUniformBlock`, whose member offsets the table lists) → SPIR-V → SPIRV-Cross. The host finds each shader by the hash of its text and its stage. Varyings are matched by name, as GL links them: `[[user(locnN)]]` becomes `[[user(<name>)]]`, so a vertex and a fragment shader translated apart still meet. `--fixup-clipspace` maps GL's clip z to Metal's.

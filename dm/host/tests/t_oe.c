@@ -14,7 +14,8 @@ void guest_clock_freeze_for(int reason, int on) { (void)reason; (void)on; }
 void dm_gfx_suspend(int on) { (void)on; }
 // The notification event (hle_thread.c binds a kernel event): the unit test only tracks whether it is signalled
 static int ev_bound, ev_sig, defres_sig;   // defres_sig: signals of any other event (the default display resolution change event)
-void hle_bind_system_event(void *g, int autoclear) { (void)autoclear; if (g == g_mq_ev) ev_bound = 1; }
+static int defres_autoclear = -1;   // the clear mode the default display resolution change event was bound with
+void hle_bind_system_event(void *g, int autoclear) { if (g == g_mq_ev) ev_bound = 1; else defres_autoclear = autoclear; }
 void hle_signal_system_event(void *g) { if (g == g_mq_ev) ev_sig = 1; else defres_sig++; }
 void hle_clear_system_event(void *g) { (void)g; ev_sig = 0; }
 static int checks, fails;
@@ -214,6 +215,7 @@ int main(void) {
     nxhost_graphics_mode_set(0, 1);
     CHECK(pop_is(30) && pop_is(31) && empty() && h_oe_GfxScale() == 0, "a fixed scale equal to the one the mode gave: the mode messages only");
     { uint8_t ev[0x80]; defres_sig = 0; h_oe_DefResEv(ev); h_oe_DefResEv(ev);
+      CHECK(defres_autoclear == 1, "default display resolution change event: bound auto-clear, as the SDK attaches it (a watcher that only waits on it would spin)");
       nxhost_graphics_mode_set(0, 1); CHECK(defres_sig == 0, "default display resolution change event: not signalled without a mode change");
       nxhost_graphics_mode_set(0, 0); CHECK(defres_sig == 1, "default display resolution change event: signalled once on a mode change (asked for twice, kept once)");
       while (h_oe_TryPopMsg(&(uint32_t){0})) {}

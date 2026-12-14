@@ -4,6 +4,8 @@ Update 1.0.3 (v196608), SDK 6.4.0. Media.Vision's MVGL engine (the PC version's)
 
 On the Mac: the logos, the title, the privacy policy, the DigiLab story choice, the EDEN chat opening (movies and real-time scenes), character creation and the login, into EDEN (the fly-in, then its entrance plaza in 3D with Taiga under control), with sound, at 60 fps in the menus and 30 from the story on (the game's own rates); no red line. About 0.95 GB resident (0.3 GB of Metal allocations in EDEN), flat over half an hour.
 
+
+On Android (AYN Odin 2 Portal, Peanuts test app, Mr Purple Turnip T31v1 (a T31 build changed to run on Android 13) and T30 as the Vulkan driver; the GL layer forwards the game's GL to the system's OpenGL ES whatever the Vulkan driver; 2026-12-14): the title, the DigiLab in 3D, both movies, the EDEN opening and the player's own save, with sound; 60 fps in the menus and 30 in the story (Game owned), 30 and 120 from the frame limit; docked / handheld switches both ways while the game runs. Not tried: the system's Vulkan driver, battles on this path. <!-- PEANUTS -->
 ## What it needs
 
 | Setting | Where | Why |
@@ -72,7 +74,12 @@ General host changes first needed here; each applies to every game:
 - **Loader census** (`dm/tools/loader_census.py`) and the `graphics gl` guess in `profile_guess.py`: [02, NVN surface](../../../peanuts-docs/agents/02-survey.md#nvn-surface).
 - **Add-on content queries on the big host stack** (`HLE_FORCE_BIG`): [Add-on content queries on a small guest stack](../../../peanuts-docs/reference/services.md#add-on-content-queries-on-a-small-guest-stack).
 - **File system calls end a same-core handoff:** [File system calls are service requests](../../../peanuts-docs/reference/threads.md#file-system-calls-are-service-requests).
+- **Android, a desktop GL title on OpenGL ES** (`vka_gl.c`, `vka_glattr.h`, `vka_glsl_fix.h`): the context version and `GL_VERSION`, desktop-only calls, sized formats and BGRA uploads, run-time GLSL fix-ups: [A desktop OpenGL title on Android's OpenGL ES](../../../peanuts-docs/reference/rendering.md#a-desktop-opengl-title-on-androids-opengl-es), [Desktop GL uploads OpenGL ES refuses](../../../peanuts-docs/reference/rendering.md#desktop-gl-uploads-opengl-es-refuses-android), [GLSL that the system's OpenGL ES compiler refuses](../../../peanuts-docs/reference/rendering.md#glsl-that-the-systems-opengl-es-compiler-refuses-android). <!-- PEANUTS -->
+- **Android, the GL pacer and the frame limit** (`fps_limit_present`, `fps_modes 30,60,120`): [A GL title's swap interval, the frame limit and the panel's rate](../../../peanuts-docs/reference/rendering.md#a-gl-titles-swap-interval-the-frame-limit-and-the-panels-rate-android). <!-- PEANUTS -->
+- **Android, the window surface at the layer's size:** [A GL title's window surface follows its layer's size](../../../peanuts-docs/reference/rendering.md#a-gl-titles-window-surface-follows-its-layers-size-android). <!-- PEANUTS -->
+- **The display resolution change event clears itself:** [The default display resolution change event clears itself](../../../peanuts-docs/reference/services.md#the-default-display-resolution-change-event-clears-itself). <!-- PEANUTS -->
 
 ## Open
 
 - The player-facing [README](../../../peanuts-docs/reference/nxnative.md) lists the games that start in the 2D layout and says the others start in 3D; Digimon is not in that list, but its profile has no `pad_layout` (the default, 2D).
+- Android: one `GL_INVALID_ENUM` from a GL call before the first `glTexImage2D` (`a GL error 0x500 was already set before glTexImage2D`); which call is not known, and nothing visible depends on it so far. <!-- PEANUTS -->

@@ -321,7 +321,10 @@ HLE_FORCE("_ZN2nn2oe27GetDefaultDisplayResolutionEPiS1_", "default display resol
 }
 HLE_FORCE_BIG("_ZN2nn2oe38GetDefaultDisplayResolutionChangeEventEPNS_2os11SystemEventE", "default display resolution change event: signalled when the operation mode changes",   // PEANUTS: on the big host stack, as it logs (Resident Evil 4 crashed going to Home: the log line ran a game thread off its stack)
           void, h_oe_DefResEv, void *ev) {
-    hle_bind_system_event(ev, 0);
+    // Auto-clear, as the SDK's own oe::GetDefaultDisplayResolutionChangeEvent attaches it (AttachReadableHandleToSystemEvent(..., EventClearMode_AutoClear), sdk+0x3153a8 in
+    // Digimon Story Cyber Sleuth's SDK): each wait takes the signal. Bound manual-clear, the first operation mode change left it signalled for good, and Digimon's watcher thread
+    // (main+0x11e8f4: WaitSystemEvent, set its "resolution changed" flag, wait again) spun on one core while the game redid its display change forever: frozen picture, sound on
+    hle_bind_system_event(ev, 1);
     int n = atomic_load(&g_defres_n);
     for (int i = 0; i < n; i++) if (g_defres_ev[i] == ev) return;
     if (n < DEFRES_EV) { g_defres_ev[n] = ev; atomic_store(&g_defres_n, n + 1); }

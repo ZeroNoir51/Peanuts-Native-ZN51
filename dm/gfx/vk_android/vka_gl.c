@@ -17,6 +17,7 @@
 //     table) gets the window from the present path and is presented by the swap path at the end of this file
 #include "vka.h"
 #include "vka_glattr.h"
+#include "vka_glsl_fix.h"   // PEANUTS: a desktop GL game's GLSL for the ES compiler
 #include "vk_android.h"   // PEANUTS: nxhost_window_take_for_gl: the window the frames of a GL-only title go to, and who holds it
 #include "../nvn/nvn_mtl.h"
 #include "../../host/hle.h"
@@ -124,9 +125,13 @@ HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) retu
 HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok; }
 HOOK(eglGetError, EGLint, void) { REAL(eglGetError); return r_ ? r_() : EGL_NOT_INITIALIZED; }
 // NVIDIA's driver takes the desktop GL API with ES shaders; the system's takes ES
+static _Atomic int g_desktop_api;              // the game bound the desktop GL API (EGL_OPENGL_API)
+static _Atomic int g_desk_major = -1, g_desk_minor = -1;   // the desktop version its context asked (glGetString GL_VERSION answers it)
 HOOK(eglBindAPI, EGLBoolean, uint32_t api) {
     REAL(eglBindAPI); if (!r_) return EGL_FALSE;
-    FP_IN; EGLBoolean ok = r_(vkg_api(api)); FP_OUT; return ok;
+    FP_IN; EGLBoolean ok = r_(vkg_api(api)); FP_OUT;
+    if (ok) g_desktop_api = api == EGL_OPENGL_API;
+    return ok;
 }
 // The game's attributes with the renderable type's (and conformance's) desktop OpenGL bit replaced by the OpenGL ES 3 bit (vka_glattr.h)
 HOOK(eglChooseConfig, EGLBoolean, EGLDisplay d, const EGLint *attr, EGLConfig *cfg, EGLint n, EGLint *num) {
@@ -140,8 +145,13 @@ HOOK(eglChooseConfig, EGLBoolean, EGLDisplay d, const EGLint *attr, EGLConfig *c
 HOOK(eglCreateContext, EGLContext, EGLDisplay d, EGLConfig cfg, EGLContext share, const EGLint *attr) {
     REAL(eglCreateContext); if (!r_) return EGL_NO_CONTEXT;
     EGLint a[64]; vkg_context_attrs(attr, a, 64);
+    int gmaj = -1, gmin = -1, emaj = -1, emin = -1;
+    for (int i = 0; attr && attr[i] != EGL_NONE; i += 2) { if (attr[i] == VKG_CONTEXT_MAJOR_VERSION) gmaj = attr[i + 1]; if (attr[i] == VKG_CONTEXT_MINOR_VERSION) gmin = attr[i + 1]; }
+    for (int i = 0; a[i] != EGL_NONE; i += 2) { if (a[i] == VKG_CONTEXT_MAJOR_VERSION) emaj = a[i + 1]; if (a[i] == VKG_CONTEXT_MINOR_VERSION) emin = a[i + 1]; }
     FP_IN; EGLContext c = r_(d, cfg, share, a); FP_OUT;
+    GLOG("eglCreateContext: the game asked version %d.%d, the system's OpenGL ES was asked %d.%d (-1: not named)%s", gmaj, gmin, emaj, emin, c == EGL_NO_CONTEXT ? ": refused" : "");
     if (c == EGL_NO_CONTEXT) GRED("eglCreateContext failed (%#x)", h_eglGetError());
+    else if (g_desktop_api && gmaj > 0) { g_desk_major = gmaj; g_desk_minor = gmin; }
     else g_ctx_cfg = cfg;   // PEANUTS: kept for take_window_at: a window surface must be compatible with the context that draws into it
     return c;
 }
@@ -539,7 +549,16 @@ FWDV(glGetProgramiv, (GLuint p, GLenum q, GLint *v), (p, q, v))
 FWDV(glGetRenderbufferParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWDV(glGetShaderInfoLog, (GLuint s, GLsizei n, GLsizei *len, GLchar *log), (s, n, len, log))
 FWDV(glGetShaderiv, (GLuint s, GLenum q, GLint *v), (s, q, v))
-FWD(const GLubyte *, glGetString, (GLenum n), (n))
+// GL_VERSION in desktop GL's form for a game that made a desktop context (vkg_desktop_version); every other name and every ES game as the system answers
+HOOK(glGetString, const GLubyte *, GLenum n) {
+    REAL(glGetString); if (!r_) { GRED("glGetString: not in the system's OpenGL ES"); return NULL; }
+    FP_IN; const GLubyte *v = r_(n); FP_OUT;
+    if (n != GL_VERSION || !v || g_desk_major <= 0) return v;
+    static char buf[256]; static _Atomic int told;
+    vkg_desktop_version(buf, sizeof buf, g_desk_major, g_desk_minor, (const char *)v);
+    if (!atomic_exchange(&told, 1)) GLOG("glGetString(GL_VERSION): \"%s\" for the game's desktop %d.%d context (the system says \"%s\")", buf, g_desk_major, g_desk_minor, (const char *)v);
+    return (const GLubyte *)buf;
+}
 FWDV(glGetTexParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWD(GLint, glGetUniformLocation, (GLuint p, const GLchar *n), (p, n))
 FWD(GLboolean, glIsFramebuffer, (GLuint f), (f))
@@ -551,15 +570,178 @@ FWDV(glReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, 
 FWDV(glReleaseShaderCompiler, (void), ())
 FWDV(glRenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
 FWDV(glScissor, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
-FWDV(glShaderSource, (GLuint s, GLsizei n, const GLchar *const *src, const GLint *len), (s, n, src, len))
+// The game's GLSL with what NVIDIA's compiler takes and ES compilers refuse changed (vka_glsl_fix.h), only for a game that made a desktop context; the strings joined into one
+HOOK(glShaderSource, void, GLuint sh, GLsizei n, const GLchar *const *src, const GLint *len) {
+    REAL(glShaderSource); if (!r_) return;
+    char *joined = NULL, *fixed = NULL; int changes = 0;
+    if (g_desk_major > 0 && n > 0 && src) {
+        size_t tot = 0;
+        for (GLsizei i = 0; i < n; i++) tot += src[i] ? (len && len[i] >= 0 ? (size_t)len[i] : strlen(src[i])) : 0;
+        if ((joined = malloc(tot + 1))) {
+            size_t at = 0;
+            for (GLsizei i = 0; i < n; i++) if (src[i]) { size_t l = len && len[i] >= 0 ? (size_t)len[i] : strlen(src[i]); memcpy(joined + at, src[i], l); at += l; }
+            joined[at] = 0;
+            fixed = vkgs_fix(joined, at, &changes);
+        }
+    }
+    FP_IN;
+    if (fixed) {
+        static _Atomic int nfixed; int k = atomic_fetch_add(&nfixed, 1);
+        if (k < 4 || (k & (k - 1)) == 0) GLOG("glShaderSource: %d change(s) for OpenGL ES's compiler in shader %u (%d shaders changed so far; vka_glsl_fix.h)", changes, sh, k + 1);
+        const GLchar *one = fixed; r_(sh, 1, &one, NULL);
+    } else r_(sh, n, src, len);
+    FP_OUT;
+    free(fixed); free(joined);
+}
 FWDV(glStencilFunc, (GLenum f, GLint r, GLuint m), (f, r, m))
 FWDV(glStencilMask, (GLuint m), (m))
 FWDV(glStencilOp, (GLenum a, GLenum b, GLenum c), (a, b, c))
-FWDV(glTexImage2D, (GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p), (t, l, ifmt, w, h, b, f, ty, p))
+// ---------- desktop GL a game reaches that OpenGL ES lacks (Digimon Story Cyber Sleuth's 79 functions, loader_census.py; the Mac's GL layer, hle_gl.m, answers the same) ----------
+// Colour-index images through a palette: GL's compatibility pixel transfer (glColorTable, GL_INDEX_SHIFT / GL_INDEX_OFFSET), which the game's texture loader sets for its
+// paletted images. ES has neither, so glTexImage2D expands a GL_COLOR_INDEX image to RGBA8 through the palette, as the Mac's upload does (CV_INDEX)
+#define VKG_COLOR_INDEX 0x1900
+#define VKG_COLOR_TABLE 0x80D0
+#define VKG_INDEX_SHIFT 0x0D12
+#define VKG_INDEX_OFFSET 0x0D13
+static uint32_t g_palette[256]; static int g_npalette, g_index_shift, g_index_offset;
+HOOK(glPixelTransferi, void, GLenum p, GLint v) {
+    if (p == VKG_INDEX_SHIFT) g_index_shift = v; else if (p == VKG_INDEX_OFFSET) g_index_offset = v; else GRED("glPixelTransferi(%#x): not implemented (desktop GL only)", p);
+}
+HOOK(glColorTable, void, GLenum target, GLenum ifmt, GLsizei w, GLenum format, GLenum type, const void *table) {
+    if (target != VKG_COLOR_TABLE || type != GL_UNSIGNED_BYTE || (format != GL_RGBA && format != GL_RGB) || w <= 0 || !table) { GRED("glColorTable(%#x, %#x, %d, %#x, %#x): not implemented", target, ifmt, w, format, type); return; }
+    g_npalette = w > 256 ? 256 : w; const uint8_t *t = table;
+    for (int i = 0; i < g_npalette; i++)
+        g_palette[i] = format == GL_RGBA ? (uint32_t)t[4 * i] | t[4 * i + 1] << 8 | t[4 * i + 2] << 16 | (uint32_t)t[4 * i + 3] << 24 : (uint32_t)t[3 * i] | t[3 * i + 1] << 8 | t[3 * i + 2] << 16 | 0xff000000u;
+    static _Atomic int told; if (!atomic_exchange(&told, 1)) GLOG("paletted textures (glColorTable, %d entries): expanded to RGBA8 at upload, index shift %d", w, g_index_shift);
+}
+// Fixed-function texturing, which the game's programs replace (the Mac's layer ignores it too)
+HOOK(glTexEnvi, void, GLenum t, GLenum p, GLint v) { (void)t; (void)p; (void)v; }
+// ES has only the float form
+HOOK(glClearDepth, void, double d) { REAL(glClearDepthf); if (!r_) return; FP_IN; r_((GLfloat)d); FP_OUT; }
+// GL 4.5's direct state access form of glEnableVertexAttribArray: the vertex array bound for the call, the game's binding put back
+HOOK(glEnableVertexArrayAttrib, void, GLuint vao, GLuint i) {
+    REAL(glEnableVertexAttribArray); if (!r_) return;
+    static __typeof__(&glBindVertexArray) bind; static __typeof__(&glGetIntegerv) geti;
+    if (!bind) bind = (__typeof__(bind))sym("glBindVertexArray");
+    if (!geti) geti = (__typeof__(geti))sym("glGetIntegerv");
+    if (!bind || !geti) return;
+    FP_IN; GLint was = 0; geti(GL_VERTEX_ARRAY_BINDING, &was);
+    if ((GLuint)was != vao) bind(vao);
+    r_(i);
+    if ((GLuint)was != vao) bind((GLuint)was);
+    FP_OUT;
+}
+// Desktop GL upload combinations OpenGL ES refuses, made into the ES ones (the Mac's layer, hle_gl.m fmt_pick, takes the same):
+//   · a depth format with float data (Digimon's depth target: DEPTH_COMPONENT24, GL_FLOAT): ES pairs float depth data only with DEPTH_COMPONENT32F; desktop's 32-bit
+//     unsigned normalized depth has no ES format, 24 bits are the nearest
+//   · BGRA bytes (GL_BGRA, GL_UNSIGNED_BYTE) into an RGBA texture: ES takes BGRA only into a BGRA_EXT texture, which it cannot render into; the bytes are swapped to RGBA
+//   · an unsized internal format ES has no unsized form of (GL_RED, GL_RG; desktop's component counts 1 to 4), or that ES takes only with byte data (GL_RGB, GL_RGBA with
+//     float data): the sized format of the data's type. Digimon's movie planes are GL_RED and GL_RG textures of bytes (refused, so the YUV shader read zeros: a green picture)
+static GLint es_internal_format(GLint ifmt, GLenum ty) {
+    int depth = ifmt == GL_DEPTH_COMPONENT || ifmt == GL_DEPTH_COMPONENT16 || ifmt == GL_DEPTH_COMPONENT24 || ifmt == 0x81A7 /* GL_DEPTH_COMPONENT32 */;
+    if (depth && ty == GL_FLOAT) return GL_DEPTH_COMPONENT32F;
+    if (ifmt == 0x81A7) return GL_DEPTH_COMPONENT24;
+    int half = ty == GL_HALF_FLOAT || ty == 0x8D61 /* GL_HALF_FLOAT_OES */, fl = ty == GL_FLOAT;
+    switch (ifmt) {
+        case GL_RED: case 1: return fl ? GL_R32F : half ? GL_R16F : ty == GL_UNSIGNED_BYTE ? GL_R8 : ifmt;
+        case GL_RG: case 2: return fl ? GL_RG32F : half ? GL_RG16F : ty == GL_UNSIGNED_BYTE ? GL_RG8 : ifmt;
+        case GL_RGB: case 3: return fl ? GL_RGB32F : half ? GL_RGB16F : GL_RGB;
+        case GL_RGBA: case 4: return fl ? GL_RGBA32F : half ? GL_RGBA16F : GL_RGBA;
+    }
+    return ifmt;
+}
+static GLint g_saved_align = 4, g_saved_row;
+static void unpack_tight(int on) {   // a converted image is tightly packed: alignment 4, no row length, the game's put back after the upload
+    static __typeof__(&glGetIntegerv) geti; static __typeof__(&glPixelStorei) store;
+    if (!geti) geti = (__typeof__(geti))sym("glGetIntegerv");
+    if (!store) store = (__typeof__(store))sym("glPixelStorei");
+    if (!geti || !store) return;
+    if (on) { geti(GL_UNPACK_ALIGNMENT, &g_saved_align); geti(GL_UNPACK_ROW_LENGTH, &g_saved_row); store(GL_UNPACK_ALIGNMENT, 4); store(GL_UNPACK_ROW_LENGTH, 0); }
+    else { store(GL_UNPACK_ALIGNMENT, g_saved_align); store(GL_UNPACK_ROW_LENGTH, g_saved_row); }
+}
+// The game's BGRA8 image (its unpack alignment and row length; none from a pixel unpack buffer) as tightly packed RGBA8, malloc'd; NULL when there is nothing to convert
+static void *bgra_to_rgba(const void *p, GLsizei w, GLsizei h) {
+    static __typeof__(&glGetIntegerv) geti; if (!geti) geti = (__typeof__(geti))sym("glGetIntegerv");
+    if (!p || w <= 0 || h <= 0 || !geti) return NULL;
+    GLint align = 4, row = 0, pbo = 0; geti(GL_UNPACK_ALIGNMENT, &align); geti(GL_UNPACK_ROW_LENGTH, &row); geti(GL_PIXEL_UNPACK_BUFFER_BINDING, &pbo);
+    if (pbo) { GRED("BGRA image from a pixel unpack buffer: not converted"); return NULL; }
+    size_t sp = (size_t)(row > 0 ? row : w) * 4; if (align > 1) sp = (sp + align - 1) / align * align;
+    uint8_t *d = malloc((size_t)w * h * 4); if (!d) return NULL;
+    for (GLsizei y = 0; y < h; y++) {
+        const uint8_t *s = (const uint8_t *)p + y * sp; uint8_t *o = d + (size_t)y * w * 4;
+        for (GLsizei x = 0; x < w; x++) { o[4 * x] = s[4 * x + 2]; o[4 * x + 1] = s[4 * x + 1]; o[4 * x + 2] = s[4 * x]; o[4 * x + 3] = s[4 * x + 3]; }
+    }
+    return d;
+}
+// A GL error already set before an upload (diagnostic: the call that set it is the game's earlier one): one red line for each upload function
+static void pending_check(const char *fn) {
+    static __typeof__(&glGetError) ge; if (!ge) ge = (__typeof__(ge))sym("glGetError");
+    GLenum e = ge ? ge() : 0; if (!e) return;
+    static _Atomic int told; if (!atomic_exchange(&told, 1)) LOG("[RED] [gl] a GL error %#x was already set before %s: an earlier call of the game's was refused (the first such)", e, fn);
+}
+// An upload the system's OpenGL ES refused: one red line for each kind (function, internal format, format, type). It reads the GL error, which the game's own glGetError then
+// does not see; the game reads it only around its shader compiles
+static void upload_check(const char *fn, GLint ifmt, GLenum f, GLenum ty, GLsizei w, GLsizei h) {
+    static __typeof__(&glGetError) ge; if (!ge) ge = (__typeof__(ge))sym("glGetError");
+    GLenum e = ge ? ge() : 0; if (!e) return;
+    static uint64_t seen[64]; static int nseen; uint64_t key = (uint64_t)(fn[5] == 'S') << 63 | (uint64_t)(ifmt & 0xffff) << 32 | (uint64_t)(f & 0xffff) << 16 | (ty & 0xffff);
+    for (int i = 0; i < nseen; i++) if (seen[i] == key) return;
+    if (nseen < 64) seen[nseen++] = key;
+    LOG("[RED] [gl] %s internal format %#x, format %#x, type %#x, %dx%d: GL error %#x (OpenGL ES refuses this combination)", fn, ifmt, f, ty, w, h, e);
+}
+HOOK(glTexImage2D, void, GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p) {
+    REAL(glTexImage2D); if (!r_) return;
+    if (f != VKG_COLOR_INDEX) {
+        FP_IN;
+        pending_check("glTexImage2D");
+        GLint es_ifmt = es_internal_format(ifmt, ty);
+        void *conv = f == GL_BGRA_EXT && ty == GL_UNSIGNED_BYTE ? bgra_to_rgba(p, w, h) : NULL;
+        if (f == GL_BGRA_EXT && ty == GL_UNSIGNED_BYTE) { f = GL_RGBA; if (es_ifmt == GL_BGRA_EXT) es_ifmt = GL_RGBA; }
+        if (conv) unpack_tight(1);
+        r_(t, l, es_ifmt, w, h, b, f, ty, conv ? conv : p);
+        if (conv) unpack_tight(0);
+        upload_check("glTexImage2D", ifmt, f, ty, w, h);
+        FP_OUT; free(conv); return;
+    }
+    if (ty != GL_UNSIGNED_BYTE || w <= 0 || h <= 0) { GRED("glTexImage2D: colour-index image of type %#x: not implemented", ty); return; }
+    static __typeof__(&glGetIntegerv) geti; static __typeof__(&glPixelStorei) store;
+    if (!geti) geti = (__typeof__(geti))sym("glGetIntegerv");
+    if (!store) store = (__typeof__(store))sym("glPixelStorei");
+    FP_IN;
+    GLint align = 4, row = 0, pbo = 0;
+    if (geti) { geti(GL_UNPACK_ALIGNMENT, &align); geti(GL_UNPACK_ROW_LENGTH, &row); geti(GL_PIXEL_UNPACK_BUFFER_BINDING, &pbo); }
+    uint32_t *rgba = NULL;
+    if (p && !pbo) {
+        size_t sp = (size_t)(row > 0 ? row : w); if (align > 1) sp = (sp + align - 1) / align * align;
+        rgba = malloc((size_t)w * h * 4);
+        if (rgba) for (GLsizei y = 0; y < h; y++) {
+            const uint8_t *src = (const uint8_t *)p + y * sp;
+            for (GLsizei x = 0; x < w; x++) {
+                int k = ((int)src[x] << g_index_shift) + g_index_offset;
+                rgba[(size_t)y * w + x] = g_npalette ? g_palette[k < 0 ? 0 : k >= g_npalette ? g_npalette - 1 : k] : 0xff000000u | src[x] * 0x10101u;
+            }
+        }
+    } else if (pbo) GRED("glTexImage2D: colour-index image from a pixel unpack buffer: not implemented, the texture is made empty");
+    if (store) { store(GL_UNPACK_ALIGNMENT, 4); store(GL_UNPACK_ROW_LENGTH, 0); }
+    r_(t, l, GL_RGBA8, w, h, b, GL_RGBA, GL_UNSIGNED_BYTE, pbo ? NULL : rgba);
+    if (store) { store(GL_UNPACK_ALIGNMENT, align); store(GL_UNPACK_ROW_LENGTH, row); }
+    FP_OUT;
+    free(rgba);
+}
 FWDV(glTexParameterf, (GLenum t, GLenum p, GLfloat v), (t, p, v))   // PEANUTS
 FWDV(glTexParameteri, (GLenum t, GLenum p, GLint v), (t, p, v))
 FWDV(glTexStorage2D, (GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h), (t, l, f, w, h))
-FWDV(glTexSubImage2D, (GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *p), (t, l, x, y, w, h, f, ty, p))
+HOOK(glTexSubImage2D, void, GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *p) {
+    REAL(glTexSubImage2D); if (!r_) return;
+    FP_IN;
+    pending_check("glTexSubImage2D");
+    void *conv = f == GL_BGRA_EXT && ty == GL_UNSIGNED_BYTE ? bgra_to_rgba(p, w, h) : NULL;
+    if (conv) { f = GL_RGBA; unpack_tight(1); }
+    r_(t, l, x, y, w, h, f, ty, conv ? conv : p);
+    if (conv) unpack_tight(0);
+    upload_check("glTexSubImage2D", 0, f, ty, w, h);
+    FP_OUT; free(conv);
+}
 FWDV(glUniform1f, (GLint l, GLfloat a), (l, a))
 FWDV(glUniform1fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
 FWDV(glUniform1i, (GLint l, GLint a), (l, a))
@@ -595,7 +777,7 @@ HOOK(glViewport, void, GLint x, GLint y, GLsizei w, GLsizei h) {
 // glDrawRangeElements, glDispatchCompute) and inside glProgramBinary. The entry keeps the caller's two stack slots at its own sp for dm_bigstack_enter (a 9th and 10th integer
 // argument), sets FPCR 0 unless DM_VK_GUEST_FPCR=1 (vka_gl_fwd_fp), calls the function through the big host stack and puts the caller's FPCR back; x0 / d0-d3 come back untouched.
 // A function with more than two stack-passed arguments cannot come this way (fwd_wide below)
-#define NFWD 512
+#define NFWD 2048   // a desktop loader (glad) asks every name it knows (Digimon Story Cyber Sleuth: 2,956); the system has a few hundred of them past 512
 void *vka_gl_fwd[NFWD] __attribute__((visibility("hidden")));
 int vka_gl_fwd_fp __attribute__((visibility("hidden")));   // 1: the stubs set the host's FPCR around the call (set before the first stub is handed out)
 extern const char vka_gl_fwd_stubs[];   // 8 bytes a stub: mov x9, #k; b vka_gl_fwd_entry
@@ -610,7 +792,7 @@ __asm__(".text\n.p2align 2\n" PLAT_ASM_SYM(vka_gl_fwd_entry) ":\n"
         "    mrs x9, fpcr\n    cmp x9, x19\n    b.eq 2f\n    msr fpcr, x19\n"
         "2:  ldr x19, [sp, #16]\n    ldp x29, x30, [sp, #32]\n    add sp, sp, #48\n    ret\n"
         ".p2align 3\n.globl " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_HIDDEN " " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_SYM(vka_gl_fwd_stubs) ":\n"
-        ".set vka_gl_fwd_k, 0\n.rept 512\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
+        ".set vka_gl_fwd_k, 0\n.rept 2048\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
 // The OpenGL ES 3.2 functions and extensions with more than two stack-passed arguments, which the stub cannot carry (vka_glattr.h): the wrapped ones are served above, and reach
 // this only when the system lacks them; the others get a null pointer   // PEANUTS: the table moved to vka_glattr.h, its wrapped names served by WIDE
 static int fwd_wide(const char *name) { return vkg_wide_is_refused(name); }
@@ -749,6 +931,7 @@ static void drop_window(void) {
 
 // Take the launcher's window and make the game's window surface on it. `w`/`h` are what the game was drawing at
 // (its largest viewport): only the fallback, used when this window's own shape cannot be read.
+__attribute__((weak)) void dm_vi_layer_size(int *w, int *h);   // dm/gfx/hle_vi.c: the size of the game's last vi::CreateLayer(w, h), 0x0 for none
 static int take_window_at(int w, int h, const EGLint *attr) {
     if (!(g_dpy && g_win_cfg)) return 0;
     if (g_win_surf) return 1;   // the buffer's size comes from the window, not from what the game asked: one surface, until it goes
@@ -774,6 +957,15 @@ static int take_window_at(int w, int h, const EGLint *attr) {
     bw = ww > 0 ? ww : qw; bh = wh > 0 ? wh : qh;
     if (qturn) GLOG("this window asks its buffers turned %d degrees: the game's picture goes to the queue unturned, at the window's own %dx%d, because the game sizes its views by eglQuerySurface; the turn stays the compositor's",
                     qturn, bw, bh);
+    // The game's own layer (vi::CreateLayer(w, h)) is the size it draws its frame at, as on the console: Digimon Story Cyber Sleuth makes 1280x720 handheld and 1920x1080 docked,
+    // and after an operation mode change it draws at the new layer's size whatever the surface says. A 1920x1080 queue under a 1280x720 frame showed its lower left corner
+    // only (2026-12-14). The buffers are the layer's size and the compositor scales them to the window, as the Mac host's window surface already is (hle_gl.m).
+    int lw = 0, lh = 0;
+    if (dm_vi_layer_size) dm_vi_layer_size(&lw, &lh);
+    if (lw > 0 && lh > 0) {
+        if (lw != bw || lh != bh) GLOG("the game's layer is %dx%d (vi::CreateLayer): its buffers are that size, scaled to the %dx%d window by the compositor", lw, lh, bw, bh);
+        bw = lw; bh = lh;
+    }
     if (bw <= 0 || bh <= 0) {
         bw = w; bh = h;
         GRED("this window's own size is unknown: the game's frames go to a %dx%d buffer, the size the game asked for", bw, bh);
@@ -948,10 +1140,27 @@ static long long mono_ns(void) {
 }
 
 // PEANUTS: DM_GL_FPS names the target rate (0 = pace nothing, leave the game and the panel to each other).
+// The frame rate the host paces a GL title's frames to: DM_GL_FPS where set, otherwise the rate the game's own swap interval means on the display it was written for (the
+// console's 60 Hz: interval 1 is 60 a second, 2 is 30). Digimon Story Cyber Sleuth asks 1 in its menus and 2 from the story on; Adreno refuses an interval of 2
+// (EGL_BAD_PARAMETER), and with a fixed 60 the story ran at twice the frame rate the game asked for
+// The launcher's frame limit (Game settings and the in-game panel, DM_FPS_LIMIT; held at 30 while the device is hot) comes before the game's own ask: the host's limiter
+// (hle_fpslock.c fps_limit_wait) waits only on the NVN present, so for a GL title this pacer is the limit. It is read on every frame, so a change in the panel holds at once
+static _Atomic int g_game_interval = 1;
+__attribute__((weak)) int nxhost_fps_limit_get(void);   // dm/host/hle_fpslock.c: the limit's rate, 0 for none
 static int fps_target(void) {
-    static int target = -1;
-    if (target < 0) target = getenv("DM_GL_FPS") ? atoi(getenv("DM_GL_FPS")) : 60;
-    return target;
+    static int env = -2;
+    if (env == -2) env = getenv("DM_GL_FPS") ? atoi(getenv("DM_GL_FPS")) : -1;
+    if (env >= 0) return env;
+    int lim = nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
+    static int said = -1;
+    if (lim != said) {
+        if (lim > 0) GLOG("the frame limit is %d a second: the host paces the game's frames to it, whatever swap interval the game asks", lim);
+        else if (said > 0) GLOG("no frame limit: the host paces to the game's own swap interval");
+        said = lim;
+    }
+    if (lim > 0) return lim;
+    int n = g_game_interval;
+    return n >= 1 ? 60 / n : 60;
 }
 
 // ---------- the panel's composition grid ----------
@@ -1353,6 +1562,9 @@ static void vote_frame_rate(int measured) {
     // which drifts a little from its named one (a "120 Hz" panel here measures 118.52). The ask must name the rate
     // the game was made for, not that measurement, or the system is asked for an odd 59.
     if (g_swap_interval >= 1) want = target;
+    // A rate above the panel's present one: the frames cannot outrun the refresh they are queued on (the pacer aims them at its slots), so the measurement never rises
+    // above it and the panel never leaves it. A 120 fps limit on a panel at 60 Hz measured 60 and asked for 60 (Digimon Story Cyber Sleuth, 2026-12-14): ask the target
+    if (target > 60 && measured < target) want = target;
     if (want < 10 || want > 240 || want == asked) return;
     static int (*set_rate)(void *, float, int8_t);
     static int looked, no_symbol, red_once;
@@ -1372,12 +1584,50 @@ static void vote_frame_rate(int measured) {
     asked = want;
 }
 
+// The game destroyed its window surface and makes a new one (Digimon Story Cyber Sleuth on each operation mode change, after a vi::CreateLayer of the new size). The destroy
+// was answered with the surface kept (eglDestroySurface below: one window, one buffer queue, one surface). When the layer's size changed, that surface is replaced here: the
+// context leaves it first, so that the driver really frees it and disconnects the queue before the new one connects (a surface still current is only freed when it stops being
+// current, and a second connect to the queue fails EGL_BAD_ALLOC), then comes back on the new one.
+static void resize_window_surface(const EGLint *attr) {
+    int lw = 0, lh = 0;
+    if (dm_vi_layer_size) dm_vi_layer_size(&lw, &lh);
+    if (lw <= 0 || lh <= 0 || (lw == win_w && lh == win_h)) return;
+    __typeof__(&eglGetCurrentContext) get_c = (__typeof__(&eglGetCurrentContext))sym("eglGetCurrentContext");
+    __typeof__(&eglGetCurrentSurface) get_s = (__typeof__(&eglGetCurrentSurface))sym("eglGetCurrentSurface");
+    __typeof__(&eglMakeCurrent) make = (__typeof__(&eglMakeCurrent))sym("eglMakeCurrent");
+    __typeof__(&eglDestroySurface) ds = (__typeof__(&eglDestroySurface))sym("eglDestroySurface");
+    if (!get_c || !get_s || !make || !ds) return;
+    EGLSurface old = g_win_surf;
+    EGLContext c = get_c();
+    int was_current = c != EGL_NO_CONTEXT && get_s(EGL_DRAW) == old;
+    int ow = win_w, oh = win_h;
+    FP_IN;
+    if (was_current && !make(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
+        FP_OUT;
+        GRED("the window surface could not be released for the game's new %dx%d layer (eglGetError %s): its frames stay %dx%d", lw, lh, gl_egl_err(), ow, oh);
+        return;
+    }
+    g_surf_game = old;   // drop_window leaves the game's own surface alone: it is destroyed here, once
+    drop_window();
+    ds(g_dpy, old);
+    g_surf_game = NULL;
+    int ok = take_window_at(0, 0, attr);
+    if (was_current) {
+        EGLSurface s = ok ? g_win_surf : EGL_NO_SURFACE;
+        if (!make(g_dpy, s, s, c)) GRED("the game's context would not come back on its new window surface (eglGetError %s)", gl_egl_err());
+    }
+    FP_OUT;
+    if (ok) GLOG("the game's layer changed to %dx%d: its window surface is replaced (it was %dx%d)", win_w, win_h, ow, oh);
+    else GRED("no window surface for the game's new %dx%d layer: the next frame asks again", lw, lh);
+}
+
 // The game's own window surface: its native window handle names nothing this process has (the window is the
 // launcher's), so the window comes from take_window_at and the game's configuration is kept for a replacement.
 HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *native, const EGLint *attr) {
     (void)native;
     if (d != g_dpy || !cfg) return EGL_NO_SURFACE;
     g_win_cfg = cfg;
+    if (g_win_surf) resize_window_surface(attr);   // the game re-creates its surface (an operation mode change): a new layer size is a new queue size
     if (!take_window_at(0, 0, attr)) return EGL_NO_SURFACE;
     g_surf_game = g_win_surf;
     return g_win_surf;
@@ -1505,18 +1755,18 @@ HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
 // the game draws as fast as it can: Demon Throttle ran too fast for its own animation on the device (2026-11-28).
 HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint interval) {
     __typeof__(&eglSwapInterval) drv_swap_interval = (__typeof__(&eglSwapInterval))sym("eglSwapInterval");   // core EGL: eglGetProcAddress answers no core name
-    FP_IN; EGLBoolean ok = drv_swap_interval ? drv_swap_interval(d, interval) : EGL_FALSE; FP_OUT;
-    GLOG("the game asks for a swap interval of %d: the driver %s it%s", interval, ok ? "took" : "refused",
-         drv_swap_interval ? "" : " — this Android's EGL is not reachable by name");
-    // A number the game gives is written for the display it was made for (interval 1 means "one frame per refresh of
-    // a 60 Hz screen"); on a panel that refreshes faster it means that faster rate. Where this file has chosen an
-    // interval from the panel's own grid, that one goes back in after the game's ask.
-    if (g_swap_interval >= 0 && g_swap_interval != interval) {
-        int want = g_swap_interval;
-        g_swap_interval = -1;   // force the ask again: the game's number is now what the driver holds
-        GRED("the game's swap interval of %d is its own display's; the host's of %d refreshes of this panel goes back in", interval, want);
-        set_swap_interval(want, fps_target());
+    int was = atomic_exchange(&g_game_interval, interval);
+    // Once the pacer holds an interval of its own (set_swap_interval), the game's ask is only its rate: Digimon Story Cyber Sleuth asks before every swap of its story, and
+    // forwarding each one put the driver's interval back to the game's for the pacer to undo, one log line a frame (797 in a minute at a 120 fps limit, 2026-12-14)
+    if (g_swap_interval >= 0) {
+        if (was != interval) GLOG("the game asks for a swap interval of %d (it was %d): the host keeps the pacer's own and paces to %d frames a second", interval, was, fps_target());
+        return EGL_TRUE;
     }
+    FP_IN; EGLBoolean ok = drv_swap_interval ? drv_swap_interval(d, interval) : EGL_FALSE; FP_OUT;
+    if (was != interval) GLOG("the game asks for a swap interval of %d (it was %d): the driver %s it%s; the host paces to %d frames a second", interval, was, ok ? "took" : "refused",
+         drv_swap_interval ? "" : " — this Android's EGL is not reachable by name", fps_target());
+    // A number the game gives is written for the display it was made for (interval 1 means "one frame per refresh of a 60 Hz screen"), which is why the pacer's own
+    // interval (above) wins once it has one: the game's ask then only names its rate (fps_target)
     return ok;
 }
 

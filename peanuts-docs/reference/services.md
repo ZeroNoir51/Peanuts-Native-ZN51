@@ -753,6 +753,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** the host takes it over like the sized overload (`hle_vi.c`): the static layer, and the size recorded for an EGL surface.
 - **Found on:** [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md) (SDK 22.2.0): 1920x1080.
 
+### The default display resolution change event clears itself
+
+<!-- PEANUTS -->
+- **Symptom:** a docked / handheld switch freezes the picture while the sound plays on; one guest thread uses a whole core (`process CPU 93%`), sampled in `InternalCriticalSectionImplByHorizon` with `GetSystemTick` calls.
+- **Cause:** the host bound `oe::GetDefaultDisplayResolutionChangeEvent`'s event manual-clear; the SDK attaches it auto-clear (`AttachReadableHandleToSystemEvent(…, EventClearMode_AutoClear)`, `sdk+0x3153a8` in SDK 6.4.0). After the first operation mode change the event stayed signalled, and a thread that only waits on it and sets a flag (Digimon: `main+0x11e8f4`) spun forever while the game redid its display change.
+- **Fix:** `hle_oe.c` binds it auto-clear; `t_oe.c` checks the mode.
+- **Found on:** [Digimon Story Cyber Sleuth: Complete Edition](../../dm/games/010014E00DB56000/README.md). <!-- PEANUTS -->
+
 ### vi layer and display calls without vi service objects
 
 - **Symptom:** SIGSEGV in `vi::SetLayerCrop`.

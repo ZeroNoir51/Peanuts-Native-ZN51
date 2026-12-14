@@ -1,6 +1,7 @@
 // PEANUTS: the EGL attribute lists the Android GL layer hands the system's EGL (vka_glattr.h; vka_gl.c eglBindAPI, eglChooseConfig, eglCreateContext)
 #include "../../gfx/vk_android/vka_glattr.h"
 #include <stdio.h>
+#include <string.h>
 
 static int checks, fails;
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s\n", msg); } } while (0)
@@ -25,6 +26,28 @@ int main(void) {
     n = vkg_context_attrs(ctx, out, 64);
     CHECK(n == 2 && out[0] == 0x3098 && out[1] == 3, "the version kept");
     CHECK(out[2] == VKG_CONTEXT_FLAGS && out[3] == 0x1 && out[4] == VKG_NONE, "the profile mask gone, forward compatibility dropped from the flags");
+    // a desktop 4.5 core context (Digimon Story Cyber Sleuth): OpenGL ES has no 4.5, the system's EGL refuses it; it becomes ES 3.2
+    const int32_t gl45[] = {VKG_CONTEXT_MAJOR_VERSION, 4, VKG_CONTEXT_MINOR_VERSION, 5, VKG_CONTEXT_PROFILE_MASK, 0x1, VKG_NONE};
+    n = vkg_context_attrs(gl45, out, 64);
+    CHECK(n == 2 && out[0] == VKG_CONTEXT_MAJOR_VERSION && out[1] == 3 && out[2] == VKG_CONTEXT_MINOR_VERSION && out[3] == 2 && out[4] == VKG_NONE, "desktop 4.5 becomes ES 3.2");
+    const int32_t gl4[] = {VKG_CONTEXT_MAJOR_VERSION, 4, VKG_NONE};
+    n = vkg_context_attrs(gl4, out, 64);
+    CHECK(n == 2 && out[1] == 3 && out[2] == VKG_CONTEXT_MINOR_VERSION && out[3] == 2 && out[4] == VKG_NONE, "desktop 4 with no minor: ES 3.2, the minor added");
+    const int32_t gl33[] = {VKG_CONTEXT_MAJOR_VERSION, 3, VKG_CONTEXT_MINOR_VERSION, 3, VKG_NONE};
+    n = vkg_context_attrs(gl33, out, 64);
+    CHECK(n == 2 && out[1] == 3 && out[3] == 0, "desktop 3.3 becomes ES 3.0");
+    const int32_t es31[] = {VKG_CONTEXT_MAJOR_VERSION, 3, VKG_CONTEXT_MINOR_VERSION, 1, VKG_NONE};
+    n = vkg_context_attrs(es31, out, 64);
+    CHECK(n == 2 && out[1] == 3 && out[3] == 1, "an ES version stays");
+
+    // GL_VERSION for a desktop context: desktop form, the game's version first, the system's string after it
+    char vb[128];
+    vkg_desktop_version(vb, sizeof vb, 4, 5, "OpenGL ES 3.2 V@0676.53");
+    CHECK(!strcmp(vb, "4.5.0 OpenGL ES 3.2 V@0676.53"), "desktop 4.5 reads as 4.5.0 with the ES string after it");
+    vkg_desktop_version(vb, sizeof vb, 4, -1, NULL);
+    CHECK(!strcmp(vb, "4.0.0 "), "no minor named: .0");
+    vkg_desktop_version(vb, 6, 4, 5, "OpenGL ES 3.2");
+    CHECK(!strcmp(vb, "4.5.0"), "a small buffer is cut and ended");
 
     // PEANUTS begin: the GL names with more than two stack-passed arguments: the ones with a wrapper (vka_gl.c WIDE) are no longer refused, the rest still are
     const char *wrapped[] = {"glTexSubImage3D", "glTexSubImage3DOES", "glCompressedTexSubImage3D", "glCompressedTexSubImage3DOES", "glCopyImageSubData", "glCopyImageSubDataEXT", "glCopyImageSubDataOES"};

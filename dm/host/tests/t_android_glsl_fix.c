@@ -52,6 +52,16 @@ int main(void) {
     CHECK(o && n == 1 && strstr(o, "#version 320 es") && strstr(o, "texture(t, uv)"), "texture2D renamed once the version says es");
     free(o); free(v);
 
+    // FINAL FANTASY VII's FXAA 3.11: textureLodOffset through a macro whose offset is a parameter; textureGatherOffset likewise
+    o = fix("#version 320 es\n#define FxaaTexOff(t, p, o, r) textureLodOffset(t, p, 0.0, o)\nvoid main(){ a = FxaaTexOff(tex, pos, ivec2(1, 0), rc); b = textureLodOffset(tex, uv, 1.0, ivec2(1, -1)); }\n", &n);
+    CHECK(o && n == 1 && strstr(o, "#define FxaaTexOff(t, p, o, r) textureLod(t, (p) + vec2(o) / vec2(textureSize(t, int(0.0))), 0.0)\n")
+          && strstr(o, "b = textureLodOffset(tex, uv, 1.0, ivec2(1, -1));"), "textureLodOffset: a variable offset at the lod's size, a constant one kept");
+    free(o);
+    o = fix("#version 320 es\nvoid main(){ a = textureGatherOffset(t, uv, off); b = textureGatherOffset(t, uv, off, 1); c = textureGatherOffset(t, uv, ivec2(1, 0)); }\n", &n);
+    CHECK(o && n == 2 && strstr(o, "a = textureGather(t, (uv) + vec2(off) / vec2(textureSize(t, 0)));") && strstr(o, "b = textureGather(t, (uv) + vec2(off) / vec2(textureSize(t, 0)), 1);")
+          && strstr(o, "c = textureGatherOffset(t, uv, ivec2(1, 0));"), "textureGatherOffset: variable offsets rewritten, with and without the component");
+    free(o);
+
     printf("GLSL fixes: %d/%d checks %s\n", checks - fails, checks, fails ? "FAIL" : "ok");
     return fails != 0;
 }

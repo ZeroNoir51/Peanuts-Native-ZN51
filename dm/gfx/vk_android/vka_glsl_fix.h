@@ -72,22 +72,37 @@ static inline const char *vkgs_trim(const char **a, const char *e) { while (*a <
 static inline char *vkgs_fix_offsets(const char *s, size_t n, int *changes) {
     const char *e = s + n; size_t cap = n + 1, len = 0; char *out = NULL; const char *from = s;
     #define VKGS_PUT(src, l) do { size_t l_ = (l); if (len + l_ + 1 > cap || !out) { size_t nc = (cap + l_) * 2; char *nb = realloc(out, nc); if (!nb) { free(out); return NULL; } out = nb; cap = nc; } memcpy(out + len, (src), l_); len += l_; } while (0)
-    static const char kw[] = "textureOffset";
-    for (const char *c = s; c + sizeof kw - 1 < e; c++) {
-        if (memcmp(c, kw, sizeof kw - 1) || (c > s && vkgs_word(c[-1])) || vkgs_word(c[sizeof kw - 1])) continue;
-        const char *q = vkgs_skip_blank(c + sizeof kw - 1, e);
+    // textureOffset(s, P, o), textureLodOffset(s, P, lod, o) (FINAL FANTASY VII's FXAA 3.11: `#define FxaaTexOff(t, p, o, r) textureLodOffset(t, p, 0.0, o)`)
+    // and textureGatherOffset(s, P, o [, comp]): the same sample at P + o / the level's size   // PEANUTS: the Lod and Gather forms
+    static const struct { const char *kw, *call; int nargs, off, lod, comp; } fx[] = {
+        {"textureOffset", "texture(", 3, 2, -1, -1}, {"textureLodOffset", "textureLod(", 4, 3, 2, -1},
+        {"textureGatherOffset", "textureGather(", 3, 2, -1, -1}, {"textureGatherOffset", "textureGather(", 4, 2, -1, 3}};
+    for (const char *c = s; c < e; c++) {
+        if (c > s && vkgs_word(c[-1])) continue;
+        size_t kl = 0; int hit = 0;
+        for (size_t f = 0; f < sizeof fx / sizeof *fx && !hit; f++) { kl = strlen(fx[f].kw); hit = (size_t)(e - c) > kl && !memcmp(c, fx[f].kw, kl) && !vkgs_word(c[kl]); }
+        if (!hit) continue;
+        const char *q = vkgs_skip_blank(c + kl, e);
         if (q >= e || *q != '(') continue;
-        const char *arg[4], *aend[4]; int na = 0, depth = 0; const char *k = q, *start = q + 1, *close = NULL;
+        const char *arg[5], *aend[5]; int na = 0, depth = 0; const char *k = q, *start = q + 1, *close = NULL;
         for (; k < e; k++) {
             if (*k == '(') depth++;
-            else if (*k == ')') { if (--depth == 0) { if (na < 4) { arg[na] = start; aend[na++] = k; } close = k; break; } }
-            else if (*k == ',' && depth == 1) { if (na < 4) { arg[na] = start; aend[na++] = k; } start = k + 1; }
+            else if (*k == ')') { if (--depth == 0) { if (na < 5) { arg[na] = start; aend[na] = k; } na++; close = k; break; } }
+            else if (*k == ',' && depth == 1) { if (na < 5) { arg[na] = start; aend[na] = k; } na++; start = k + 1; }
         }
-        if (!close || na != 3 || !vkgs_has_variable(arg[2], aend[2])) continue;
-        for (int i = 0; i < 3; i++) aend[i] = vkgs_trim(&arg[i], aend[i]);
+        if (!close) continue;
+        int which = -1;
+        for (size_t f = 0; f < sizeof fx / sizeof *fx; f++) if (strlen(fx[f].kw) == kl && !memcmp(c, fx[f].kw, kl) && fx[f].nargs == na) which = (int)f;
+        if (which < 0 || !vkgs_has_variable(arg[fx[which].off], aend[fx[which].off])) continue;
+        for (int i = 0; i < na; i++) aend[i] = vkgs_trim(&arg[i], aend[i]);
+        int o = fx[which].off, lod = fx[which].lod, comp = fx[which].comp;
+        #define VKGS_ARG(i) VKGS_PUT(arg[i], (size_t)(aend[i] - arg[i]))
         VKGS_PUT(from, (size_t)(c - from));
-        VKGS_PUT("texture(", 8); VKGS_PUT(arg[0], (size_t)(aend[0] - arg[0])); VKGS_PUT(", (", 3); VKGS_PUT(arg[1], (size_t)(aend[1] - arg[1]));
-        VKGS_PUT(") + vec2(", 9); VKGS_PUT(arg[2], (size_t)(aend[2] - arg[2])); VKGS_PUT(") / vec2(textureSize(", 21); VKGS_PUT(arg[0], (size_t)(aend[0] - arg[0])); VKGS_PUT(", 0)))", 6);
+        VKGS_PUT(fx[which].call, strlen(fx[which].call)); VKGS_ARG(0); VKGS_PUT(", (", 3); VKGS_ARG(1);
+        VKGS_PUT(") + vec2(", 9); VKGS_ARG(o); VKGS_PUT(") / vec2(textureSize(", 21); VKGS_ARG(0);
+        if (lod >= 0) { VKGS_PUT(", int(", 6); VKGS_ARG(lod); VKGS_PUT(")))", 3); VKGS_PUT(", ", 2); VKGS_ARG(lod); VKGS_PUT(")", 1); }
+        else { VKGS_PUT(", 0))", 5); if (comp >= 0) { VKGS_PUT(", ", 2); VKGS_ARG(comp); } VKGS_PUT(")", 1); }
+        #undef VKGS_ARG
         (*changes)++; from = close + 1; c = close;
     }
     if (!out) return NULL;

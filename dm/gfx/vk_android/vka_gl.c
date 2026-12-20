@@ -949,6 +949,18 @@ static void drop_window(void) {
 // Take the launcher's window and make the game's window surface on it. `w`/`h` are what the game was drawing at
 // (its largest viewport): only the fallback, used when this window's own shape cannot be read.
 __attribute__((weak)) void dm_vi_layer_size(int *w, int *h);   // dm/gfx/hle_vi.c: the size of the game's last vi::CreateLayer(w, h), 0x0 for none
+// PEANUTS: the size the game draws its frame at. A layer made with a size (vi::CreateLayer(w, h): Digimon Story Cyber Sleuth) is that size; one made without (the two-argument
+// vi::CreateLayer: FINAL FANTASY VII) is the console's default layer, 1280x720 in either operation mode, which the system scales to the display by the layer's scaling mode
+// (the game sets 2, vi::SetLayerScalingMode). FINAL FANTASY VII draws at 1280x720 (its viewport 1280x720 at 0,360 on a 1920x1080 surface, AYN Odin 3, 2026-12-20): with
+// the window's own size its picture was a cut piece in the upper left. DM_GL_LAYER_DEFAULT=0 keeps the window's size for an unsized layer
+static void game_layer_size(int *w, int *h) {
+    *w = *h = 0;
+    if (dm_vi_layer_size) dm_vi_layer_size(w, h);
+    if (*w > 0 && *h > 0) return;
+    const char *e = getenv("DM_GL_LAYER_DEFAULT");
+    if (e && *e == '0') { *w = *h = 0; return; }
+    *w = 1280; *h = 720;
+}
 static int take_window_at(int w, int h, const EGLint *attr) {
     if (!(g_dpy && g_win_cfg)) return 0;
     if (g_win_surf) return 1;   // the buffer's size comes from the window, not from what the game asked: one surface, until it goes
@@ -978,9 +990,9 @@ static int take_window_at(int w, int h, const EGLint *attr) {
     // and after an operation mode change it draws at the new layer's size whatever the surface says. A 1920x1080 queue under a 1280x720 frame showed its lower left corner
     // only (2026-12-14). The buffers are the layer's size and the compositor scales them to the window, as the Mac host's window surface already is (hle_gl.m).
     int lw = 0, lh = 0;
-    if (dm_vi_layer_size) dm_vi_layer_size(&lw, &lh);
+    game_layer_size(&lw, &lh);   // PEANUTS: an unsized layer is the console's default 1280x720
     if (lw > 0 && lh > 0) {
-        if (lw != bw || lh != bh) GLOG("the game's layer is %dx%d (vi::CreateLayer): its buffers are that size, scaled to the %dx%d window by the compositor", lw, lh, bw, bh);
+        if (lw != bw || lh != bh) GLOG("the game's layer is %dx%d (vi::CreateLayer, or the console's default for a layer made without a size): its buffers are that size, scaled to the %dx%d window by the compositor", lw, lh, bw, bh);
         bw = lw; bh = lh;
     }
     if (bw <= 0 || bh <= 0) {
@@ -1607,7 +1619,7 @@ static void vote_frame_rate(int measured) {
 // current, and a second connect to the queue fails EGL_BAD_ALLOC), then comes back on the new one.
 static void resize_window_surface(const EGLint *attr) {
     int lw = 0, lh = 0;
-    if (dm_vi_layer_size) dm_vi_layer_size(&lw, &lh);
+    game_layer_size(&lw, &lh);   // PEANUTS
     if (lw <= 0 || lh <= 0 || (lw == win_w && lh == win_h)) return;
     __typeof__(&eglGetCurrentContext) get_c = (__typeof__(&eglGetCurrentContext))sym("eglGetCurrentContext");
     __typeof__(&eglGetCurrentSurface) get_s = (__typeof__(&eglGetCurrentSurface))sym("eglGetCurrentSurface");

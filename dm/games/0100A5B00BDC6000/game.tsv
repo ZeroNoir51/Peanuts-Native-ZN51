@@ -1,0 +1,35 @@
+# Game profile of FINAL FANTASY VII (Switch, update 1.0.3), written from the survey (build_ipa_from_nsp.py --survey-only) and the GL import census; plays on the AYN Odin 3 (README.md)
+# Format: see dm/games/README.md
+# Square Enix's port of the PC version, SDK 7.3.2, on NVIDIA's OpenGL driver (subsdk0, not loaded) through EGL: main imports 9 EGL and 74 GL functions directly (no
+# eglGetProcAddress; an OpenGL ES 3 set: glClearDepthf, glTexStorage2D, uniform blocks, no fixed function), which the Android GL layer forwards to the system's OpenGL ES
+# (vka_gl.c). Its only NVN use is nv::InitializeGraphics / SetGraphicsAllocator. The shaders are 17 GLSL files in the RomFS (ff7/shaders/*.glsl, `#version 320` with no `es`,
+# which the GL layer completes: vka_glsl_fix.h vkgs_fix_version), compiled at run time
+# ---- Identity ----
+title_id	0100A5B00BDC6000
+program_id	0100A5B00BDC6000
+# ---- App ----
+name	FINAL FANTASY VII
+ipa	FinalFantasyVII.ipa
+app_category	public.app-category.role-playing-games
+# ---- Versions ----
+# only the merged 1.0.3 copy was surveyed; its update NSP is version 393216 (the Odin 3 build log, 2026-12-20)
+build	v393216	1.0.3	main=8caad5a4e142d2b8ebc1811b5af05125	subsdk2=95501e203c3f39918fcc7c25fee7cc84	sdk=fcf93a41b08c5193a1410d262602dc62
+package	v393216
+shader_versions	v393216
+# ---- Files ----
+# load order as on Horizon: main, subsdk*, sdk (subsdk2 = NintendoSDK_movie). subsdk0 is NVIDIA's OpenGL driver and subsdk1 its GLSLC: main takes nothing from them that the
+# host does not supply (the GL layer answers its EGL and GL imports), so neither is loaded
+modules	main subsdk2 sdk
+romfs_marker	ff7/shaders/lmain_vv.glsl
+# ---- Memory ----
+# The NPDM declares no system resource, so the game has no virtual address memory: nninitStartup gives its malloc a heap of the pool − used memory
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+# guess: the modules are about 84 MB before the rewrite (main 64 MB with its 45 MB of bss, movie 7 MB, sdk 13 MB), more than the default 64 MB; not measured
+mem_used	0x7000000
+# ---- Shader split ----
+# no NVN shaders: the NVN tables stay empty; on Android the GL layer hands the game's GLSL to the system's compiler
+shader_note	FINAL FANTASY VII has no NVN shaders (its GLSL shaders go through the GL layer)

@@ -31,6 +31,28 @@ static inline int vkgs_es3(const char *s, size_t n) {
     return 0;
 }
 
+// `#version 300` / `310` / `320` with no profile word (FINAL FANTASY VII's 17 RomFS shaders, ff7/shaders/*.glsl: `#version 320`). Desktop GLSL has no such
+// versions, so they can only be GLSL ES; NVIDIA's compiler takes them so, Adreno's refuses the line. Returns a new string (malloc'd) with ` es` after the number, or NULL
+static inline char *vkgs_fix_version(const char *s, size_t n) {
+    const char *e = s + n, *p = s;
+    while (p < e) {
+        const char *l = vkgs_skip_blank(p, e);
+        if (vkgs_is(l, e, "#version")) {
+            const char *d = vkgs_skip_blank(l + 8, e), *v = d;
+            int ver = 0; while (v < e && *v >= '0' && *v <= '9') ver = ver * 10 + (*v++ - '0');
+            if (v == d || (ver != 300 && ver != 310 && ver != 320)) return NULL;
+            const char *t = vkgs_skip_blank(v, e);
+            if (t < e && *t != '\n' && *t != '\r' && !(t + 1 < e && t[0] == '/' && (t[1] == '/' || t[1] == '*'))) return NULL;   // a profile word already
+            char *out = malloc(n + 4); if (!out) return NULL;
+            size_t a = (size_t)(v - s);
+            memcpy(out, s, a); memcpy(out + a, " es", 3); memcpy(out + a + 3, v, n - a); out[n + 3] = 0;
+            return out;
+        }
+        const char *nl = memchr(p, '\n', (size_t)(e - p)); if (!nl) break; p = nl + 1;
+    }
+    return NULL;
+}
+
 // The textureOffset calls whose offset names a variable (anything but the [iu]vecN constructors) rewritten (see above). Returns a new string (malloc'd) or NULL when none
 static inline int vkgs_has_variable(const char *a, const char *e) {
     for (const char *p = a; p < e;) {

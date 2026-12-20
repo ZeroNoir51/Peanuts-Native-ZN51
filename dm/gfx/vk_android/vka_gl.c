@@ -570,18 +570,22 @@ FWDV(glReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, 
 FWDV(glReleaseShaderCompiler, (void), ())
 FWDV(glRenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
 FWDV(glScissor, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
-// The game's GLSL with what NVIDIA's compiler takes and ES compilers refuse changed (vka_glsl_fix.h), only for a game that made a desktop context; the strings joined into one
+// The game's GLSL with what NVIDIA's compiler takes and ES compilers refuse changed (vka_glsl_fix.h), for a game that made a desktop context or whose source has a bare
+// `#version 3x0` (an ES version with no `es`: FINAL FANTASY VII); the strings joined into one
 HOOK(glShaderSource, void, GLuint sh, GLsizei n, const GLchar *const *src, const GLint *len) {
     REAL(glShaderSource); if (!r_) return;
     char *joined = NULL, *fixed = NULL; int changes = 0;
-    if (g_desk_major > 0 && n > 0 && src) {
+    if (n > 0 && src) {   // PEANUTS: also an ES context's source with a bare `#version 3x0` (vkgs_fix_version): NVIDIA's GLSL, so it gets the desktop titles' changes too
         size_t tot = 0;
         for (GLsizei i = 0; i < n; i++) tot += src[i] ? (len && len[i] >= 0 ? (size_t)len[i] : strlen(src[i])) : 0;
         if ((joined = malloc(tot + 1))) {
             size_t at = 0;
             for (GLsizei i = 0; i < n; i++) if (src[i]) { size_t l = len && len[i] >= 0 ? (size_t)len[i] : strlen(src[i]); memcpy(joined + at, src[i], l); at += l; }
             joined[at] = 0;
-            fixed = vkgs_fix(joined, at, &changes);
+            char *ver = vkgs_fix_version(joined, at);
+            if (ver) { free(joined); joined = ver; at += 3; }
+            if (g_desk_major > 0 || ver) fixed = vkgs_fix(joined, at, &changes);
+            if (ver) { changes++; if (!fixed) { fixed = joined; joined = NULL; } }
         }
     }
     FP_IN;
@@ -594,6 +598,19 @@ HOOK(glShaderSource, void, GLuint sh, GLsizei n, const GLchar *const *src, const
     free(fixed); free(joined);
 }
 FWDV(glStencilFunc, (GLenum f, GLint r, GLuint m), (f, r, m))
+// PEANUTS begin: direct imports of FINAL FANTASY VII (0100A5B00BDC6000) with no wrapper before: without one they resolve to the host's UNIMPL stubs (the plain forward
+// stubs serve only eglGetProcAddress). Uniform blocks, back-face culling, two-sided stencil, the blit and the state queries
+FWDV(glBindBufferBase, (GLenum t, GLuint i, GLuint b), (t, i, b))
+FWDV(glBlitFramebuffer, (GLint x0, GLint y0, GLint x1, GLint y1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield m, GLenum f), (x0, y0, x1, y1, dx0, dy0, dx1, dy1, m, f))
+FWDV(glCompressedTexSubImage2D, (GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLsizei n, const void *d), (t, l, x, y, w, h, f, n, d))
+FWDV(glCullFace, (GLenum m), (m))
+FWDV(glGetBooleanv, (GLenum p, GLboolean *v), (p, v))
+FWD(GLuint, glGetUniformBlockIndex, (GLuint p, const GLchar *n), (p, n))
+FWD(GLboolean, glIsEnabled, (GLenum c), (c))
+FWDV(glStencilFuncSeparate, (GLenum face, GLenum f, GLint r, GLuint m), (face, f, r, m))
+FWDV(glStencilOpSeparate, (GLenum face, GLenum a, GLenum b, GLenum c), (face, a, b, c))
+FWDV(glUniformBlockBinding, (GLuint p, GLuint i, GLuint b), (p, i, b))
+// PEANUTS end
 FWDV(glStencilMask, (GLuint m), (m))
 FWDV(glStencilOp, (GLenum a, GLenum b, GLenum c), (a, b, c))
 // ---------- desktop GL a game reaches that OpenGL ES lacks (Digimon Story Cyber Sleuth's 79 functions, loader_census.py; the Mac's GL layer, hle_gl.m, answers the same) ----------

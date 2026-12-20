@@ -33,6 +33,25 @@ int main(void) {
     free(o);
     CHECK(vkgs_es3("  #version 300 es\n", 17) && !vkgs_es3("#version 330\n", 13) && !vkgs_es3("#version 450 core\n", 18), "the ES 3 version test");
 
+    // FINAL FANTASY VII: `#version 320` without `es` (NVIDIA's compiler takes it as ES); only the bare ES numbers change
+    char *v = vkgs_fix_version("#version 320\nprecision highp float;\n", strlen("#version 320\nprecision highp float;\n"));
+    CHECK(v && !strcmp(v, "#version 320 es\nprecision highp float;\n"), "a bare 320 gets es");
+    free(v);
+    v = vkgs_fix_version("// FF7\n  #version 300\r\nvoid main(){}\n", strlen("// FF7\n  #version 300\r\nvoid main(){}\n"));
+    CHECK(v && strstr(v, "  #version 300 es\r\n") && !strncmp(v, "// FF7\n", 7), "a comment line first, CRLF kept");
+    free(v);
+    CHECK(!vkgs_fix_version("#version 320 es\n", strlen("#version 320 es\n")), "already es: unchanged");
+    CHECK(!vkgs_fix_version("#version 330\n", strlen("#version 330\n")) && !vkgs_fix_version("#version 450 core\n", strlen("#version 450 core\n")), "desktop versions: unchanged");
+    CHECK(!vkgs_fix_version("#version 100\n", strlen("#version 100\n")) && !vkgs_fix_version("void main(){}\n", strlen("void main(){}\n")), "1.00 and no version: unchanged");
+    v = vkgs_fix_version("#version 310 // ff7\n", strlen("#version 310 // ff7\n"));
+    CHECK(v && !strcmp(v, "#version 310 es // ff7\n"), "a trailing comment is not a profile word");
+    free(v);
+    // after the version fix the ES 3 renames apply
+    v = vkgs_fix_version("#version 320\nvoid main(){ c = texture2D(t, uv); }\n", strlen("#version 320\nvoid main(){ c = texture2D(t, uv); }\n"));
+    o = v ? fix(v, &n) : NULL;
+    CHECK(o && n == 1 && strstr(o, "#version 320 es") && strstr(o, "texture(t, uv)"), "texture2D renamed once the version says es");
+    free(o); free(v);
+
     printf("GLSL fixes: %d/%d checks %s\n", checks - fails, checks, fails ? "FAIL" : "ok");
     return fails != 0;
 }

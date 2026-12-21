@@ -30,6 +30,11 @@ app_pool	0xCD500000
 sys_resource	0x0
 # guess: the modules are about 84 MB before the rewrite (main 64 MB with its 45 MB of bss, movie 7 MB, sdk 13 MB), more than the default 64 MB; not measured
 mem_used	0x7000000
+# ---- Frame rate ----
+# The game holds its own rate (the PC version's limiter), as the console's 60 Hz display shows it: present_interval display makes the Android GL layer add no pacer
+# and no swap interval, and ask the system for 60 Hz (vka_gl.c self_paced). With the pacer's 60 on a 120 Hz panel, 7th Heaven NX's 60 fps battles ran at 45 to 52
+# frames a second and 0.73 to 0.86 of real time; without it, at 60 Hz, every frame showed at 16.5 ms and the game kept real time (README.md, Frame rate)
+present_interval	display
 # ---- Shader split ----
 # no NVN shaders: the NVN tables stay empty; on Android the GL layer hands the game's GLSL to the system's compiler
 shader_note	FINAL FANTASY VII has no NVN shaders (its GLSL shaders go through the GL layer)

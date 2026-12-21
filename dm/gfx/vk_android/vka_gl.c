@@ -1176,10 +1176,27 @@ static long long mono_ns(void) {
 // (hle_fpslock.c fps_limit_wait) waits only on the NVN present, so for a GL title this pacer is the limit. It is read on every frame, so a change in the panel holds at once
 static _Atomic int g_game_interval = 1;
 __attribute__((weak)) int nxhost_fps_limit_get(void);   // dm/host/hle_fpslock.c: the limit's rate, 0 for none
+// PEANUTS: a game that holds its own rate. FINAL FANTASY VII's own limiter (the PC version's) waits about 15.3 ms a frame in its
+// battles with 7th Heaven NX's 60 fps patches; the pacer's grid on top of it made frames miss their slot (24.5 and 32.5 ms on a
+// 120 Hz panel) and the battles ran at 45 to 52 frames a second, the game at 0.73 to 0.86 of real time. Without the pacer, on a
+// panel at 60 Hz, every frame showed at 16.5 ms and the game kept real time (median 0.993; AYN Odin 3, 2026-12-20). So the
+// profile's present_interval display (one frame per display tick, as hle_nvn.c reads it; DM_PRESENT_INTERVAL overrides it) means
+// here: no pacer and no swap interval of the host's (EGL's default of 1, the panel's own vsync), and the window asks the system
+// for 60 Hz, the console's rate. DM_GL_FPS, where set, still decides everything.
+static int self_paced(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *m = getenv("DM_PRESENT_INTERVAL");
+        v = getenv("DM_GL_FPS") ? 0 : m ? !strcmp(m, "display") : !!DM_GAME_PRESENT_DISPLAY;
+        if (v) GLOG("the game paces its own frames (present_interval display): the host adds no clock and no swap interval, the panel's vsync holds them, and the window asks the system for 60 frames a second");
+    }
+    return v;
+}
 static int fps_target(void) {
     static int env = -2;
     if (env == -2) env = getenv("DM_GL_FPS") ? atoi(getenv("DM_GL_FPS")) : -1;
     if (env >= 0) return env;
+    if (self_paced()) return 0;   // PEANUTS: the game's own limiter and the panel's vsync (above)
     int lim = nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
     static int said = -1;
     if (lim != said) {
@@ -1584,8 +1601,10 @@ static void show_report(void) {
 static void vote_frame_rate(int measured) {
     static int asked;
     int target = fps_target();
+    if (!target && self_paced()) target = 60;   // PEANUTS: a self-paced game: the window still asks for the console's 60 Hz, so the panel's vsync holds its frames at 60
     if (!target) return;
     int want = measured;
+    if (self_paced()) want = 60;   // PEANUTS: its measured rate is the panel's, or its limiter's 65 on a 120 Hz panel: neither is what it was made for
     if (measured >= 90) want = target;            // free-running at the panel's rate: the console's own rate instead
     // The panel itself is holding the frames (set_swap_interval): the measured rate is then the panel's real one,
     // which drifts a little from its named one (a "120 Hz" panel here measures 118.52). The ask must name the rate

@@ -1,0 +1,6 @@
+FF7 Save Anywhere - FINAL FANTASY VII (Switch) 0100A5B00BDC6000, update 1.0.3, main build ID 8CAAD5A4E142D2B8
+Un parche IPS de 4 bytes (main +0xD000FC, x86 0x6CA346 = menú principal):
+  and w19, w8, #0xfffffbff  ->  and w19, w8, #0xfffff9ff
+El menú copia la máscara de bloqueo del savemap (0xDC08FA) y ya le borraba el bit 10; ahora borra también el bit 9 (Save).
+Resultado: "Save" queda habilitado en el menú en cualquier lugar donde el menú se pueda abrir. El savemap no se toca: al quitar el mod todo vuelve a ser como antes.
+Riesgo: guardar en medio de una escena con script puede dejar la partida trabada al cargar. Usá un slot aparte.

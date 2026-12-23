@@ -195,12 +195,57 @@ final class LibraryFolders {
 
     /** The system's folder picker for a kind (the Add sheet's choice, the first-run setup's steps, a build's "Add a DLC folder"); sheet: its answer opens the Add sheet again */
     static void pick(Activity a, FolderKind k, boolean sheet) {
+        if (k == FolderKinds.FTP) { storageRoots(a, k, sheet); return; }
+        systemPicker(a, k, sheet);
+    }
+
+    private static void systemPicker(Activity a, FolderKind k, boolean sheet) {
         sheetOpen = sheet;
         lastKind = k;
         Toasts.makeText(a, k.pick, Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         a.startActivityForResult(i, k.request);
+    }
+
+    /**
+     * zn51: the FTP root's choices first. Android's folder picker refuses a storage's root (the internal storage's, an SD card's) on Android 11+, which is
+     * the folder an FTP server most often shares; so each mounted storage's root is offered here, by its path (the server reads it with All files access),
+     * and Another folder opens the system's picker as for the other kinds.
+     */
+    private static void storageRoots(Activity a, FolderKind k, boolean sheet) {
+        Sheet.Body box = new Sheet.Body(a);
+        AlertDialog[] d = new AlertDialog[1];
+        boolean[] chose = new boolean[1];
+        box.text("Which folder should the FTP server share?");
+        LinearLayout card = box.group(PUi.listCard(a));
+        android.os.storage.StorageManager sm = a.getSystemService(android.os.storage.StorageManager.class);
+        View first = null;
+        if (sm != null) for (android.os.storage.StorageVolume v : sm.getStorageVolumes()) {
+            File dir = v.getDirectory();
+            if (dir == null || !Environment.MEDIA_MOUNTED.equals(v.getState())) continue;
+            String path = dir.getPath();
+            String name = v.isPrimary() ? "Whole internal storage" : "Whole " + v.getDescription(a);
+            PUi.Setting s = new PUi.Setting(a, "", name, Haptics.on(Haptics.Word.TICK, x -> {
+                chose[0] = true;
+                d[0].dismiss();
+                sheetOpen = sheet;
+                lastKind = k;
+                picked(a, k, path, null);
+            })).value(path).chevron(a);
+            Icons.tile((TextView) s.view.getChildAt(0), "storage");
+            card.addView(s.view);
+            if (first == null) first = s.view;
+        }
+        PUi.Setting other = new PUi.Setting(a, "", "Another folder", Haptics.on(Haptics.Word.TICK, x -> { chose[0] = true; d[0].dismiss(); systemPicker(a, k, sheet); }))
+                .value("Pick any folder with Android's folder picker").chevron(a);
+        Icons.tile((TextView) other.view.getChildAt(0), "folder");
+        card.addView(other.view);
+        if (first == null) first = other.view;
+        d[0] = PUi.sheet(a, "FTP root", box).setNegativeButton("Cancel", null).show();
+        d[0].setOnDismissListener(x -> { if (!chose[0] && sheet) reopen(a); });
+        View f = first;
+        if (!box.isInTouchMode()) box.post(f::requestFocus);
     }
 
     /**

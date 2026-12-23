@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PEANUTS: FTP (the three letters, drawn for this app), tinted in code (PUi): Home's FTP button (dev.peanuts.ui.FtpButton) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M2,6H8V8H4V11H7V13H4V18H2V6M9,6H15V8H13V18H11V8H9V6M16,6H20A2,2 0,0 1,22 8V11A2,2 0,0 1,20 13H18V18H16V6M18,8V11H20V8H18Z" />
+</vector>

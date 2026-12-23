@@ -165,7 +165,38 @@ public final class FolderKinds {
                 @Override public CharSequence accessNeed(String path) { return "The app needs All files access to write the games' files into " + path + ". Allow it, then come back."; }
             });
 
-    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS, SAVES, MEDIA, FRONTEND));
+    /**
+     * zn51: the folder Home's FTP button serves (dev.peanuts.ftp.FtpService, PeanutsPrefs.ftpDir). One folder; none set: the shared storage's root. A server
+     * that is on starts again on the new folder when it changes.
+     */
+    public static final FolderKind FTP = new FolderKind("ftp", "FTP root", "FTP server", "external",
+            "The folder Home's FTP button shares with your PC",
+            "Home's FTP button shares this folder and everything in it with your PC over the local network. Without it, the FTP server shares the whole storage.",
+            "Pick the folder the FTP server shares", 77, 1, false,
+            new FolderKind.Store() {
+                @Override public List<String> read(Context c) {
+                    List<String> dirs = new ArrayList<>();
+                    String d = PeanutsPrefs.ftpDir(c);
+                    if (d != null) dirs.add(d);
+                    return dirs;
+                }
+                @Override public void write(Context c, List<String> dirs) {
+                    PeanutsPrefs.ftpDir(c, dirs.isEmpty() ? null : dirs.get(0));
+                    dev.peanuts.ftp.FtpService.rootChanged(c);
+                }
+            },
+            new FolderKind.Hooks() {
+                @Override public CharSequence state(Context c, String path) {
+                    String a = dev.peanuts.ftp.FtpService.address();
+                    return a == null ? "Off: Home's FTP button turns it on" : "On: " + a;
+                }
+                @Override public String removeLabel() { return "Turn off"; }
+                @Override public CharSequence removeNote() { return "Without an FTP root, Home's FTP button shares the whole storage. The files in this folder stay."; }
+                @Override public CharSequence sheetLine(Context c, String path) { return FTP.about; }
+                @Override public CharSequence accessNeed(String path) { return "The app needs All files access to share " + path + " over FTP. Allow it, then come back."; }
+            });
+
+    public static final List<FolderKind> ALL = Collections.unmodifiableList(Arrays.asList(GAMES, ADDONS, BUILDS, SAVES, MEDIA, FRONTEND, FTP));
 
     /** The kind of this key, else null */
     public static FolderKind of(String key) {

@@ -139,7 +139,7 @@ class Settings(unittest.TestCase):
         # a kind of Library › Folders' folder list (issue #546): request 74, one folder at most, after the build folders
         kinds = read(FOLDERS / 'FolderKinds.java')
         self.assertRegex(kinds, r'FRONTEND = new FolderKind\("frontend", "Frontend folder", "Frontend", "external",[^;]*?, 74, 1, false,')
-        self.assertIn('Arrays.asList(GAMES, ADDONS, BUILDS, SAVES, MEDIA, FRONTEND)', kinds)
+        self.assertIn('Arrays.asList(GAMES, ADDONS, BUILDS, SAVES, MEDIA, FRONTEND, FTP)', kinds)   # zn51: the FTP root last
         for other in ('REQ_SAVE = 71', 'REQ_ZIP = 72, REQ_DIR = 73'):
             self.assertIn(other, read(UI / 'BuildLogUi.java') + read(UI / 'PackImportUi.java'))
         # 74 is outside LibrarySettings' own range (60 to 70): its picker's answer finds the kind before that range is checked

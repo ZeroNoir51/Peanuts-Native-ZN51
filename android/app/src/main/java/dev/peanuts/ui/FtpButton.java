@@ -15,7 +15,7 @@ import java.lang.ref.WeakReference;
 /**
  * Home's FTP button, on the bar's top right before FAQ (MainActivity.headerButtons): a switch for the FTP server (dev.peanuts.ftp.FtpService) on the folder
  * of Settings › Library › FTP root. Off: the FTP icon in the text's colour. On: the icon in the accent colour and the address beside it; a press then shows
- * how to connect (address, user, password, folder) with Turn off, New password and Close. Turning it on without All files access asks for it first.
+ * how to connect (address, user, password, folder) with Turn off and Close. Turning it on without All files access asks for it first.
  */
 public final class FtpButton {
     private FtpButton() {}
@@ -61,11 +61,6 @@ public final class FtpButton {
                 + "connect, and FTP is not encrypted: turn it off when you are done.";
         new Sheet(a).setTitle("FTP server on").setMessage(msg)
                 .setPositiveButton("Turn off", (d, w) -> FtpService.stop(a))
-                .setNeutralButton("New password", (d, w) -> {
-                    String p = FtpService.newPassword(a);
-                    FtpService.stop(a);
-                    Toasts.makeText(a, "New password: " + p + ". Press FTP to turn the server on again.", Toast.LENGTH_LONG).show();
-                })
                 .setNegativeButton("Close", null).show();
     }
 

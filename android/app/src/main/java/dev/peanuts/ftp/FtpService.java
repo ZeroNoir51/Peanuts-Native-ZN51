@@ -21,7 +21,6 @@ import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,16 +29,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Home's FTP button: the FTP server (FtpServer) on the folder of Settings › Library › FTP root (PeanutsPrefs.ftpDir; none set: the shared storage's root),
  * held in the foreground with a notification that says the address, the user and the password, and has Stop. Off until the button turns it on, off again
- * with the button, Stop, or Android's daily limit for this kind of service (onTimeout). User "peanuts"; the password is made once at random and kept
- * (newPassword makes another). Port 2121, else the next free one up to 2129.
+ * with the button, Stop, or Android's daily limit for this kind of service (onTimeout). User "android", password "android" (zn51's choice: the server
+ * takes only local-network clients). Port 2221, else the next free one up to 2229.
  * <p>
  * State is static and read on the main thread: Home's button and the FTP root's row ask {@link #running} and {@link #address}, and hear changes through
  * {@link #watch}.
  */
 public final class FtpService extends Service {
     private static final String TAG = "peanuts", CHANNEL = "peanuts_ftp", STOP = "dev.peanuts.ftp.STOP";
-    private static final int NOTE = 7120, FIRST_PORT = 2121, LAST_PORT = 2129;
-    public static final String USER = "peanuts";
+    private static final int NOTE = 7120, FIRST_PORT = 2221, LAST_PORT = 2229;
+    public static final String USER = "android", PASSWORD = "android";
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final List<Runnable> watchers = new CopyOnWriteArrayList<>();
@@ -77,30 +76,8 @@ public final class FtpService extends Service {
         return d != null ? new File(d) : Environment.getExternalStorageDirectory();
     }
 
-    /** The password, made the first time it is asked for */
-    public static String password(Context c) {
-        String p = PeanutsPrefs.ftpPassword(c);
-        if (p == null) PeanutsPrefs.ftpPassword(c, p = randomPassword());
-        return p;
-    }
-
-    /** Another password; a server that is on keeps the old one until it starts again */
-    public static String newPassword(Context c) {
-        String p = randomPassword();
-        PeanutsPrefs.ftpPassword(c, p);
-        return p;
-    }
-
-    static String randomPassword() {
-        final String letters = "abcdefghjkmnpqrstuvwxyz23456789";   // no 0/o, 1/l/i: read off a screen and typed on a PC
-        SecureRandom r = new SecureRandom();
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < 12; i++) {
-            if (i > 0 && i % 4 == 0) s.append('-');
-            s.append(letters.charAt(r.nextInt(letters.length())));
-        }
-        return s.toString();
-    }
+    /** The password */
+    public static String password(Context c) { return PASSWORD; }
 
     /** Turns the server on (the foreground service starts it) */
     public static void start(Context c) {

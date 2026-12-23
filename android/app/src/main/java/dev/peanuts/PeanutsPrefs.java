@@ -194,9 +194,6 @@ public final class PeanutsPrefs {
     /** Settings › Library › FTP root (dev.peanuts.folders.FolderKinds.FTP): the folder Home's FTP button serves, null for the shared storage's root */
     public static String ftpDir(Context c) { return of(c).getString("ftp_dir", null); }
     public static void ftpDir(Context c, String dir) { put(c, "ftp_dir", dir); }
-    /** The FTP server's password (dev.peanuts.ftp.FtpService): made once, at random, on the first start; New password makes another */
-    public static String ftpPassword(Context c) { return of(c).getString("ftp_password", null); }
-    public static void ftpPassword(Context c, String password) { put(c, "ftp_password", password); }
     public static String saveDir(Context c) { return of(c).getString("save_dir", null); }
     public static void saveDir(Context c, String dir) { of(c).edit().putString("save_dir", dir).commit(); }   // commit: the game's own process reads it next
 

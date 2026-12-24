@@ -26,6 +26,11 @@ final class HistogramSpan extends ReplacementSpan {
         chars = 0; plain = true; solid = true; this.em = em; this.pad = pad; this.cols = cols; this.first = first; this.last = last;
     }
 
+    /** zn51: the Deck table's graph: green on pace, yellow and red when slow (MangoHud's frametime green), solid */
+    HistogramSpan(float em, float pad, int cols, boolean first, boolean last, boolean green) {
+        chars = 0; plain = !green; solid = true; this.em = em; this.pad = pad; this.cols = cols; this.first = first; this.last = last;
+    }
+
     private float width(Paint p) {
         if (em > 0f) return p.getTextSize() * em;
         Paint m = new Paint(p);

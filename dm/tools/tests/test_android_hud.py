@@ -55,7 +55,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('public static native void graphBars(int n);', b)
         self.assertIn('Bridge.graphBars(bars)', (OV / 'HistogramSpan.java').read_text())
         self.assertIn('Java_dev_peanuts_Bridge_graphBars', (REPO / 'dm' / 'peanuts' / 'peanuts_graph.c').read_text())
-        self.assertIn('PILL_BARS = 6, PILL_FRAMES = 20;', (OV / 'Hud.java').read_text())
+        self.assertIn('PILL_BARS = 10, PILL_FRAMES = 40;', (OV / 'Hud.java').read_text())   # zn51: the Deck bar's wider graph
         self.assertIn('SECONDARY_SIZE = 1f, GRAPH_SIZE = 1f;', (OV / 'Hud.java').read_text())   # PEANUTS: the pill in the in-game menu's look (#1201)
         self.assertIn('new ChipSpan(col)', (OV / 'Hud.java').read_text())
         self.assertIn('view.setBackground(new PillBg(radius));', (OV / 'Hud.java').read_text())
@@ -97,8 +97,13 @@ class Wiring(unittest.TestCase):
         self.assertIn('return p.getString(STYLE, "table");', h)
         self.assertIn('return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "tr");', h)
         self.assertIn('return p.getString(PRESET, "pill".equals(style(p)) ? "normal" : HudSettings.DEFAULT_PRESET);', h)
-        self.assertIn('if ("pill".equals(style)) return fit(c, pill(', h)
-        self.assertIn('return fit(c, pill(c, p, rate, fresh, level, batTemp, batLevel, charging, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));', h)
+        # zn51: the pill is the Steam Deck's horizontal bar (deckBar, DeckSpan), the table its vertical block (deckTable)
+        self.assertIn('if ("pill".equals(style)) return fit(c, deckBar(c, p, rate, fresh, cap, batTemp, batLevel, charging, rss, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));', h)
+        self.assertIn('if (DECK) return deckTable(', h)
+        d = (OV / 'DeckSpan.java').read_text()
+        self.assertIn('GPU = 0xFF2E9762, CPU = 0xFF2E97CB, VRAM = 0xFFAD64C1, RAM = 0xFFC26693, ENGINE = 0xFFEB5B5B, BATT = 0xFFFF9078', d)   # MangoHud's defaults
+        self.assertIn('R.font.unispace_bold', d)
+        self.assertTrue((APP / 'main/res/font/unispace_bold.ttf').is_file())
         self.assertIn('PILL_MAX_WIDTH = 0.75f;', h)
         self.assertIn('getCurrentWindowMetrics().getBounds().width()', h)
         self.assertIn('if (pill) fitTo(view, view.getMeasuredWidth());', h)
@@ -116,12 +121,12 @@ class Wiring(unittest.TestCase):
         span = (OV / 'HistogramSpan.java').read_text()
         self.assertIn('{0xFF4CAF50, 0xFFFFC107, 0xFFF44336}', span)
         self.assertIn('PLAIN = 0xFFBDBDBD', span)                       # light grey bars for the pill and the table
-        self.assertIn('new HistogramSpan(PILL_BARS, true)', (OV / 'Hud.java').read_text())
+        self.assertIn('new HistogramSpan(PILL_BARS, false)', (OV / 'Hud.java').read_text())   # zn51: green, as MangoHud's frametime
         self.assertIn('(solid ? 0xFFD54F : plain ? 0xBDBDBD : 0x4CAF50)', (REPO / 'dm' / 'peanuts' / 'peanuts_graph.c').read_text())   # PEANUTS: the pill in the in-game menu's look (#1201)
         s = (OV / 'HudSettings.java').read_text()
         self.assertIn('PILL_MINIMAL = {"fps"}', s)
         self.assertIn('PILL_NORMAL = {"fps", "soc"}', s)   # PEANUTS: the pill in the in-game menu's look (#1201)
-        self.assertIn('PILL_FULL = {"fps", "graph", "low", "soc", "battery", "power", "memory"}', s)
+        self.assertIn('PILL_FULL = {"fps", "graph", "low", "cpu", "soc", "gpu", "memory", "battery", "power"}', s)   # zn51: the Deck bar's CPU and GPU
         self.assertIn('new String[] {"Pill", "Table", "Classic"}, new String[] {"pill", "table", "classic"}, () -> Hud.style(p)', s)
         self.assertIn('new String[] {"t", "b"}, () -> Hud.corner(p).substring(0, 1)', s)
         self.assertIn('new String[] {"l", "c", "r"}, () -> Hud.corner(p).substring(1)', s)
@@ -133,7 +138,7 @@ class Wiring(unittest.TestCase):
     def test_table(self):
         # the table in the pill's look: its background with firmer corners, floating, the presets' rows, the power row, no throttle dot
         h = (OV / 'Hud.java').read_text()
-        self.assertIn('radius = pill ? -1f : TABLE_CORNER_DP * dp;', h)
+        self.assertIn('radius = pill ? -1f : 0f;', h)   # zn51: the Deck table is square, the bar has no background
         self.assertIn('int gap = pill || table ? Math.round(FLOAT_DP * dp) : 0, side = Math.max(l, r);', h)
         self.assertIn('if (table) tableFitTo(view, view.getMeasuredHeight());', h)
         self.assertIn('java.util.Set<String> on = HudSettings.tableItems(preset(p));', h)

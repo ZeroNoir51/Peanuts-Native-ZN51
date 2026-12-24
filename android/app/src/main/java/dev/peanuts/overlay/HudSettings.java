@@ -68,7 +68,7 @@ public final class HudSettings {
      */
     static final String[] PILL_MINIMAL = {"fps"};
     static final String[] PILL_NORMAL = {"fps", "soc"};
-    static final String[] PILL_FULL = {"fps", "graph", "low", "soc", "battery", "power", "memory"};
+    static final String[] PILL_FULL = {"fps", "graph", "low", "cpu", "soc", "gpu", "memory", "battery", "power"};   // zn51: the Deck bar's CPU and GPU too
 
     /** The pill's items for a preset (null: "custom", the item switches) */
     static Set<String> pillItems(String preset) {

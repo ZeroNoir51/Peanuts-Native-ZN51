@@ -34,6 +34,9 @@ import java.util.Locale;
 public final class Hud {
     private Hud() {}
 
+    /** zn51: the table and the pill in the Steam Deck look (deckTable, deckBar); false: upstream's */
+    private static final boolean DECK = true;
+
     /** The launcher's SharedPreferences file (Prefs.of); a test checks it against Prefs.java */
     static final String PREFS = "launcher";
     static final String STYLE = "pn_overlay_style", PRESET = "pn_overlay_preset", CORNER = "pn_overlay_corner", SCALE = "pn_overlay_scale";
@@ -123,10 +126,12 @@ public final class Hud {
         int scale = p.getInt(SCALE, 100);
         String style = style(p);
         if ("classic".equals(style)) { graphOff(); return scaled(classic, scale); }
-        if ("pill".equals(style)) return fit(c, pill(c, p, rate, fresh, level, batTemp, batLevel, charging, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));
+        DeckSpan.load(c);   // zn51: the Steam Deck look (DeckSpan) for the pill (MangoHud's horizontal bar) and the table (its vertical block)
+        if ("pill".equals(style)) return fit(c, deckBar(c, p, rate, fresh, cap, batTemp, batLevel, charging, rss, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));
         // the preset's rows (HudSettings.tableItems); Custom: the item switches, 1% low with the graph and the frame time with the fps as before
         java.util.Set<String> on = HudSettings.tableItems(preset(p));
         java.util.function.Predicate<String> has = k -> on != null ? on.contains(k) : item(c, "low".equals(k) ? "graph" : "frame".equals(k) ? "fps" : k);
+        if (DECK) return deckTable(c, has, rate, fresh, cap, batTemp, batLevel, charging, rss, memTotal, memAvail, memLow, scale);   // zn51
         boolean fps = has.test("fps"), graph = has.test("graph"), low1 = has.test("low"), ft = has.test("frame") && fresh;
         // the frame-time window: the histogram, 1% low and the frame time's colour all take their target from its median
         int n = graph || low1 || ft || (fps && fresh) ? readFrames() : 0;
@@ -362,11 +367,11 @@ public final class Hud {
     public static int[] margins(android.view.View view, int h, int l, int t, int r) {
         SharedPreferences p = prefs(view.getContext());
         boolean pill = "pill".equals(style(p)), table = "table".equals(style(p));
-        float dp = view.getResources().getDisplayMetrics().density, radius = pill ? -1f : TABLE_CORNER_DP * dp;
+        float dp = view.getResources().getDisplayMetrics().density, radius = pill ? -1f : 0f;   // zn51: the Deck table is square (MangoHud's round_corners 0)
         if (pill) fitTo(view, view.getMeasuredWidth());
         if (table) tableFitTo(view, view.getMeasuredHeight());
         android.graphics.drawable.Drawable now = view.getBackground();
-        if ((pill || table) && !(now instanceof PillBg && ((PillBg) now).radius == radius)) view.setBackground(new PillBg(radius));
+        if ((pill || table) && !(now instanceof PillBg && ((PillBg) now).radius == radius)) view.setBackground(new PillBg(radius));   // zn51: PillBg is the Deck's (none for the bar)
         else if (!pill && !table && now instanceof PillBg) {
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setColor(0x80000000);
@@ -381,7 +386,7 @@ public final class Hud {
     }
 
     /** The pill's histogram: 6 chars wide, the newest 20 frames (HistogramSpan tells the host, Bridge.graphBars; the table: its width, BARS) */
-    private static final int PILL_BARS = 6, PILL_FRAMES = 20;
+    private static final int PILL_BARS = 10, PILL_FRAMES = 40;   // zn51: the Deck bar's graph is wider
     /**
      * The pill is plain, in the in-game menu's colours (dev.peanuts.ingame.Look): the frame rate first, in its own segment (ChipSpan: yellow while the game keeps
      * its pace, orange and red when it is slow), then TEXT values with TEXT icons and QUIET labels; orange and red (alert) only mark a problem.
@@ -460,6 +465,221 @@ public final class Hud {
         if (!fps) s.insert(0, "\u2002");
         if (!only) s.append('\u2002');   // room for the round ends (Hud.margins)
         return s;
+    }
+
+    // ---- zn51: the Steam Deck look (MangoHud's defaults) ----
+
+    private static DeckSpan.Cell cellOf(String v, String unit, int level) { return new DeckSpan.Cell(v, unit, level > 0 ? alert(level) : DeckSpan.TEXT); }
+
+    /** One row of the Deck table: its label and colour, its cells, a caption (small) or the graph (hist) */
+    private static final class DeckRow {
+        final String label; final int color; final DeckSpan.Cell[] cells; final boolean caption; String hist;
+        DeckRow(String label, int color, boolean caption, DeckSpan.Cell... cells) { this.label = label; this.color = color; this.caption = caption; this.cells = cells; }
+    }
+
+    private static String deckKey;
+    private static float deckLabel, deckWidth;
+    private static float[] deckCells = new float[0];
+
+    /** The fps text: the rate, or "a→b" while the game paces itself (rate[3]) */
+    private static String fpsText(float[] rate, boolean fresh) {
+        return !fresh ? "--" : rate[3] == 1 || rate[3] == 2 ? fmt("%.0f→%.0f", rate[0], rate[1]) : fmt("%.0f", rate[0]);
+    }
+
+    /** GPU load and clock, read at most once a second (gpuText) */
+    private static void gpuNow(float[] rate, boolean fresh) { gpuText(rate[5], fresh); }
+
+    /**
+     * The table in the Deck's vertical look: GPU (load, clock), CPU (clock cap, SoC temperature), GAME (the app's memory, in VRAM's colour), RAM, BATT (charge,
+     * power), FPS (rate, frame time, 1% low), the frame-time caption (min and max of the graph's frames) and the graph in green, the driver small at the end; the
+     * preset's items as before. Columns only grow while the rows stay the same, so changing values do not make it jitter.
+     */
+    private static CharSequence deckTable(Context c, java.util.function.Predicate<String> has, float[] rate, boolean fresh, float cap, float batTemp, int batLevel,
+                                          boolean charging, long rss, long memTotal, long memAvail, boolean memLow, int scale) {
+        boolean fps = has.test("fps"), graph = has.test("graph"), low1 = has.test("low"), ft = has.test("frame") && fresh;
+        int n = graph || low1 || ft || (fps && fresh) ? readFrames() : 0;
+        float target = n >= 10 ? FrameStats.median(frames, n) : Float.NaN;
+        int pace = fresh && !Float.isNaN(target) && !Float.isNaN(rate[2]) ? FrameStats.level(rate[2], target) : 0;
+        List<DeckRow> rows = new ArrayList<>();
+        if (has.test("gpu")) {
+            gpuNow(rate, fresh);
+            List<DeckSpan.Cell> l = new ArrayList<>();
+            if (gpuBusy >= 0) l.add(cellOf(String.valueOf(gpuBusy), "%", 0));
+            if (gpuMhz > 0) l.add(cellOf(String.valueOf(gpuMhz), "MHz", 0));
+            if (!l.isEmpty()) rows.add(new DeckRow("GPU", DeckSpan.GPU, false, l.toArray(new DeckSpan.Cell[0])));
+        }
+        List<DeckSpan.Cell> cpu = new ArrayList<>();
+        if (has.test("cpu") && !Float.isNaN(cap)) cpu.add(cellOf(fmt("%.0f", cap * 100f), "%", 0));
+        if (has.test("soc")) {
+            int tc = SocTemp.celsius();
+            if (tc != SocZones.NONE) cpu.add(cellOf(String.valueOf(tc), "°C", tc >= SocTemp.HOT ? 2 : tc >= 70 ? 1 : 0));
+        }
+        if (!cpu.isEmpty()) rows.add(new DeckRow("CPU", DeckSpan.CPU, false, cpu.toArray(new DeckSpan.Cell[0])));
+        if (has.test("memory")) {
+            if (rss >= 0) rows.add(new DeckRow("GAME", DeckSpan.VRAM, false, cellOf(fmt("%.1f", rss / GIB), "GiB", 0)));
+            if (memTotal > 0) rows.add(new DeckRow("RAM", DeckSpan.RAM, false, cellOf(fmt("%.1f", (memTotal - memAvail) / GIB), memLow ? "GiB low" : "GiB",
+                    FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow))));
+        }
+        List<DeckSpan.Cell> bat = new ArrayList<>();
+        if (has.test("battery") && batLevel >= 0) {
+            int lv = FrameStats.batteryLevel(batTemp);
+            bat.add(cellOf(String.valueOf(batLevel), "%", lv));
+            if (lv > 0 && !Float.isNaN(batTemp)) bat.add(cellOf(fmt("%.0f", batTemp), "°C", lv));
+        }
+        if (has.test("power")) {
+            float w = power(c, charging);
+            if (!Float.isNaN(w)) bat.add(cellOf((charging ? "+" : "") + fmt("%.1f", w), "W", 0));
+        }
+        if (!bat.isEmpty()) rows.add(new DeckRow("BATT", DeckSpan.BATT, false, bat.toArray(new DeckSpan.Cell[0])));
+        if (fps) {
+            List<DeckSpan.Cell> l = new ArrayList<>();
+            l.add(cellOf(fpsText(rate, fresh), "FPS", pace));
+            if (ft) l.add(cellOf(fmt("%.1f", rate[2]), "ms", pace));
+            float low = n >= 10 ? FrameStats.onePercentLowFps(frames, n) : Float.NaN;
+            if (low1 && !Float.isNaN(low)) l.add(cellOf(fmt("%.0f", low), "1%L", FrameStats.lowLevel(low, target)));
+            rows.add(new DeckRow("FPS", DeckSpan.ENGINE, false, l.toArray(new DeckSpan.Cell[0])));
+        }
+        if (graph && n >= 10) {
+            int shown = Math.min(BARS, n);
+            float lo = Float.MAX_VALUE, hi = 0f;
+            for (int i = n - shown; i < n; i++) { lo = Math.min(lo, frames[i]); hi = Math.max(hi, frames[i]); }
+            rows.add(new DeckRow("Frametime", DeckSpan.ENGINE, true, new DeckSpan.Cell(fmt("min: %.1fms, max: %.1fms", lo, hi), "", DeckSpan.TEXT)));
+            DeckRow h = new DeckRow("", 0, false);
+            h.hist = FrameStats.placeholder(frames, n - shown, shown, target);
+            rows.add(h);
+        }
+        String drv = driver;
+        if (has.test("driver") && drv != null) rows.add(new DeckRow(drv, DeckSpan.GREY, true));
+        if (rows.isEmpty()) { graphOff(); return null; }
+        // the columns: the widest label and the widest cell of each column, only growing while the rows stay the same
+        StringBuilder k = new StringBuilder();
+        int cols = 0;
+        for (DeckRow r : rows) { k.append(r.label.startsWith("min") ? "" : r.caption ? "~" : r.label).append('/').append(r.cells.length); if (!r.caption) cols = Math.max(cols, r.cells.length); }
+        if (!k.toString().equals(deckKey)) { deckKey = k.toString(); deckLabel = 0f; deckWidth = 0f; deckCells = new float[cols]; }
+        if (deckCells.length < cols) deckCells = java.util.Arrays.copyOf(deckCells, cols);
+        float captions = 0f;
+        for (DeckRow r : rows) {
+            if (r.hist != null) continue;
+            if (r.caption) {
+                float w = DeckSpan.labelNeed(r.label, true);
+                for (DeckSpan.Cell cl : r.cells) w += 1f + DeckSpan.cellNeed(cl) * DeckSpan.SMALL;
+                captions = Math.max(captions, w);
+                continue;
+            }
+            deckLabel = Math.max(deckLabel, DeckSpan.labelNeed(r.label, false));
+            for (int i = 0; i < r.cells.length; i++) deckCells[i] = Math.max(deckCells[i], (float) Math.ceil(DeckSpan.cellNeed(r.cells[i]) * 4f) / 4f);
+        }
+        float w = 2 * DeckSpan.PAD + deckLabel;
+        for (float cw : deckCells) w += DeckSpan.GAP + cw;
+        deckWidth = Math.max(deckWidth, Math.max(w, 2 * DeckSpan.PAD + captions));
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        boolean hasGraph = false;
+        for (int i = 0; i < rows.size(); i++) {
+            DeckRow r = rows.get(i);
+            boolean first = i == 0, last = i == rows.size() - 1;
+            if (s.length() > 0) s.append('\n');
+            int a = s.length();
+            if (r.hist != null) {
+                hasGraph = true;
+                s.append(r.hist);
+                s.setSpan(new HistogramSpan(deckWidth / GRAPH_LINE, DeckSpan.PAD / GRAPH_LINE, BARS, first, last, true), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new RelativeSizeSpan(GRAPH_LINE), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                continue;
+            }
+            StringBuilder ph = new StringBuilder(r.label);
+            for (DeckSpan.Cell cl : r.cells) ph.append(' ').append(cl.value).append(cl.unit).append(Integer.toHexString(cl.color));
+            s.append(ph.length() == 0 ? " " : ph.toString());
+            s.setSpan(new DeckSpan(r.label, r.color, r.cells, deckWidth, deckLabel, deckCells.clone(), r.caption, 0f, first, last), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new ForegroundColorSpan(r.color), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!hasGraph) graphOff();
+        return scaled(s, Math.max(25, Math.round(scale * PILL_BASE * tableFit)));
+    }
+
+    /** One segment of the Deck bar, an en space and a separator before it when it is not the first */
+    private static void segment(SpannableStringBuilder s, String label, int color, DeckSpan.Cell... cells) {
+        separate(s);
+        int a = s.length();
+        StringBuilder ph = new StringBuilder(label);
+        for (DeckSpan.Cell cl : cells) ph.append(' ').append(cl.value).append(cl.unit).append(Integer.toHexString(cl.color));
+        s.append(ph.toString());
+        s.setSpan(new DeckSpan(label, color, cells, 0f, 0f, new float[0], false, 0f, false, false), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(color), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /** MangoHud's horizontal separator: " | " in its colour, before every segment but the first */
+    private static void separate(SpannableStringBuilder s) {
+        if (s.length() == 0) return;
+        s.append('\u2002');
+        int a = s.length();
+        s.append('|');
+        s.setSpan(new DeckSpan("|", DeckSpan.SEPARATOR, new DeckSpan.Cell[0], 0f, 0f, new float[0], false, 0f, false, false), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.append('\u2002');
+    }
+
+    /**
+     * The pill in the Deck's horizontal look, on one line with no background: FPS (and 1% low) | the graph in green | CPU (clock cap, temperature) | GPU (load,
+     * clock) | RAM | BATT (charge, power); the preset's items (HudSettings.pillItems), and TEMP, BATT and RAM also when they turn yellow or red.
+     */
+    private static CharSequence deckBar(Context c, SharedPreferences p, float[] rate, boolean fresh, float cap, float batTemp, int batLevel, boolean charging,
+                                        long rss, long memTotal, long memAvail, boolean memLow) {
+        java.util.Set<String> on = HudSettings.pillItems(preset(p));
+        java.util.function.Predicate<String> has = k -> on != null ? on.contains(k) : item(c, k);
+        boolean fps = has.test("fps"), graph = has.test("graph"), low1 = on != null ? on.contains("low") : graph;
+        int n = graph || (fps && fresh) || low1 ? readFrames() : 0;
+        float target = n >= 10 ? FrameStats.median(frames, n) : Float.NaN;
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        if (fps) {
+            int lv = fresh && !Float.isNaN(target) && !Float.isNaN(rate[2]) ? FrameStats.level(rate[2], target) : 0;
+            List<DeckSpan.Cell> l = new ArrayList<>();
+            l.add(cellOf(fpsText(rate, fresh), "", lv));
+            float low = n >= 10 ? FrameStats.onePercentLowFps(frames, n) : Float.NaN;
+            if (low1 && !Float.isNaN(low)) l.add(cellOf(fmt("%.0f", low), "1%L", FrameStats.lowLevel(low, target)));
+            segment(s, "FPS", DeckSpan.ENGINE, l.toArray(new DeckSpan.Cell[0]));
+        }
+        boolean bars = false;
+        if (graph && n >= 10) {
+            int shown = Math.min(PILL_FRAMES, n);
+            separate(s);
+            int hs = s.length();
+            s.append(FrameStats.placeholder(frames, n - shown, shown, target));
+            s.setSpan(new HistogramSpan(PILL_BARS, false), hs, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            bars = true;
+        }
+        List<DeckSpan.Cell> cpu = new ArrayList<>();
+        if (has.test("cpu") && !Float.isNaN(cap)) cpu.add(cellOf(fmt("%.0f", cap * 100f), "%", 0));
+        int tc = SocTemp.celsius();
+        if (tc != SocZones.NONE) {
+            int lv = tc >= SocTemp.HOT ? 2 : tc >= 70 ? 1 : 0;
+            if (has.test("soc") || lv > 0) cpu.add(cellOf(String.valueOf(tc), "°C", lv));
+        }
+        if (!cpu.isEmpty()) segment(s, "CPU", DeckSpan.CPU, cpu.toArray(new DeckSpan.Cell[0]));
+        if (has.test("gpu")) {
+            gpuNow(rate, fresh);
+            List<DeckSpan.Cell> l = new ArrayList<>();
+            if (gpuBusy >= 0) l.add(cellOf(String.valueOf(gpuBusy), "%", 0));
+            if (gpuMhz > 0) l.add(cellOf(String.valueOf(gpuMhz), "MHz", 0));
+            if (!l.isEmpty()) segment(s, "GPU", DeckSpan.GPU, l.toArray(new DeckSpan.Cell[0]));
+        }
+        if (memTotal > 0) {
+            int lv = FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow);
+            if (has.test("memory") || lv > 0) segment(s, "RAM", DeckSpan.RAM, cellOf(fmt("%.1f", (memTotal - memAvail) / GIB), memLow ? "GiB low" : "GiB", lv));
+        }
+        List<DeckSpan.Cell> bat = new ArrayList<>();
+        if (batLevel >= 0) {
+            int lv = FrameStats.batteryLevel(batTemp);
+            if (has.test("battery") || lv > 0) {
+                bat.add(cellOf(String.valueOf(batLevel), "%", lv));
+                if (lv > 0 && !Float.isNaN(batTemp)) bat.add(cellOf(fmt("%.0f", batTemp), "°C", lv));
+            }
+        }
+        if (has.test("power")) {
+            float w = power(c, charging);
+            if (!Float.isNaN(w)) bat.add(cellOf((charging ? "+" : "") + fmt("%.1f", w), "W", 0));
+        }
+        if (!bat.isEmpty()) segment(s, "BATT", DeckSpan.BATT, bat.toArray(new DeckSpan.Cell[0]));
+        if (!bars) graphOff();
+        return s.length() == 0 ? null : s;
     }
 
     /** A value of the second rank: the dimmer white, or the status's yellow or red at full strength */

@@ -23,18 +23,15 @@ final class PillBg extends Drawable {
 
     PillBg(float radius) { this.radius = radius; line.setStyle(Paint.Style.STROKE); }
 
+    /** zn51: MangoHud's background, #020202 at 50 % (background_color, background_alpha), square, no edge; the bar (radius &lt; 0) has none, its text is outlined */
+    private static final int DECK = 0x80020202;
+
     @Override public void draw(Canvas c) {
         Rect b = getBounds();
-        if (b.isEmpty()) return;
-        float h = b.height(), w = Math.max(1f, radius < 0 ? h * 0.03f : radius * 0.1f), r = radius < 0 ? h / 2f : radius;   // the table's edge as thin as the pill's, not 3 % of its height
-        fill.setColor(FILL);
-        fill.setAlpha(Math.round(((FILL >>> 24) & 255) * alpha / 255f));
-        c.drawRoundRect(new RectF(b), r, r, fill);
-        line.setStrokeWidth(w);
-        line.setColor(EDGE);
-        line.setAlpha(alpha);
-        RectF e = new RectF(b.left + w / 2f, b.top + w / 2f, b.right - w / 2f, b.bottom - w / 2f);
-        c.drawRoundRect(e, r - w / 2f, r - w / 2f, line);
+        if (b.isEmpty() || radius < 0) return;
+        fill.setColor(DECK);
+        fill.setAlpha(Math.round(((DECK >>> 24) & 255) * alpha / 255f));
+        c.drawRoundRect(new RectF(b), radius, radius, fill);
     }
 
     @Override public void setAlpha(int a) { alpha = a; invalidateSelf(); }

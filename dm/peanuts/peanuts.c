@@ -714,7 +714,10 @@ static int rt_scan_root(const char *root, uint64_t want, int allow_old, char *di
 }
 static int rt_find_package(char *dir, size_t n, uint64_t *title) {
     uint64_t want = rt_running_title();
-    char roots[3][512]; int nroots = 0;
+    char roots[4][512]; int nroots = 0;
+    // zn51: the folder the launcher's page shows the companion installed in (Companion.env): a mod's build can lie in another place than the game's own pack
+    const char *told = getenv("PN_COMPANION_ROOT");
+    if (told && *told && strlen(told) < sizeof roots[0]) snprintf(roots[nroots++], sizeof roots[0], "%s", told);
     snprintf(roots[nroots++], sizeof roots[0], "%s/../peanuts", dm_module_dir());
     // A code-mod build in the chosen build folder lives at <title>/mod-<hash>/pack. Its companion is still installed beside the
     // normal pack, at <title>/peanuts, not inside the variant. App-owned packs already share <packs>/peanuts through the first root.

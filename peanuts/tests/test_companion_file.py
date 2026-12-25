@@ -81,6 +81,9 @@ class SharedInstaller(unittest.TestCase):
         """The in-game Companion row finds the package beside the normal pack when a mod's build runs, as the runtime does"""
         b = body(read(PKG / 'Companion.java'), 'private static boolean companionInstalled(')
         self.assertIn('ModdedBuild.normalPackBeside(', b)
+        self.assertIn('installedRoot(game, id) != null', b)   # a mod's build in another place than the game's own pack
+        self.assertIn('"PN_COMPANION_ROOT=" + root.getPath()', read(PKG / 'Companion.java'))
+        self.assertIn('getenv("PN_COMPANION_ROOT")', read(REPO / 'dm/peanuts/peanuts.c'))
 
     def test_runtime_is_the_installer_s(self):
         self.assertIn('RUNTIME_VERSION, allowOlder)', read(PKG / 'Installer.java'))

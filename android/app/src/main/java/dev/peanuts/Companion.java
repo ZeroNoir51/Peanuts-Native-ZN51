@@ -75,9 +75,23 @@ public final class Companion {
         String pack = game.getIntent().getStringExtra("pack");
         java.io.File parent = pack == null ? null : new java.io.File(pack).getAbsoluteFile().getParentFile();
         if (parent != null && CompanionSection.packageFor(new java.io.File(parent, "peanuts"), id) != null) return true;
+        if (installedRoot(game, id) != null) return true;
         // zn51: a code-mod build in the build folder (<title>/mod-<hash>/pack): its companion is beside the normal pack, as peanuts.c rt_find_package reads it
         java.io.File normal = pack == null ? null : dev.peanuts.build.ModdedBuild.normalPackBeside(new java.io.File(pack).getAbsoluteFile());
         return normal != null && CompanionSection.packageFor(new java.io.File(normal.getParentFile(), "peanuts"), id) != null;
+    }
+
+    /**
+     * zn51: the folder the game's page installs this title's companion in and reads "Installed" from (beside the library entry's pack), when it holds one; else
+     * null. The pack that runs can be a mod's build in another place altogether: the game's in the app's storage, the mod's in the build folder
+     */
+    private static java.io.File installedRoot(android.content.Context c, String id) {
+        for (Games.Entry e : Games.load(c)) {
+            if (!e.titleId.equalsIgnoreCase(id)) continue;
+            java.io.File root = e.companionRoot();
+            if (root != null && CompanionSection.packageFor(root, id) != null) return root;
+        }
+        return null;
     }
 
     /** No companion after all: the game's cover if Settings keep one, else the display goes back to Android */
@@ -644,7 +658,11 @@ public final class Companion {
 
     /** The game's launch environment: PN_COMPANION=off when the title's Second screen is Off, so the host loads no companion at all (dm/peanuts/peanuts.c rt_start) */
     public static void env(android.content.Context c, String titleId, java.util.List<String> env) {
-        if (!CompanionSection.secondScreen(c, titleId).equals(CompanionSection.OFF)) return;
+        if (!CompanionSection.secondScreen(c, titleId).equals(CompanionSection.OFF)) {
+            java.io.File root = installedRoot(c, titleId);   // zn51: where the companion is, whatever pack runs (peanuts.c rt_find_package)
+            if (root != null) env.add("PN_COMPANION_ROOT=" + root.getPath());
+            return;
+        }
         for (String s : env) if (s.startsWith("PN_COMPANION=")) return;
         env.add("PN_COMPANION=off");
     }

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <string>
 #include <thread>
@@ -18,8 +19,13 @@ namespace {
 constexpr uint64_t Main = 0x8000000000, Table = Main + 0x12EACE8;
 constexpr uint32_t Save = 0xDBFD38;
 constexpr size_t MainSize = 0x4000000, TextEnd = 0x1152660, BlockAt = 0x5000000; // main is at its real address here: the load plan is written into it
-constexpr uint64_t Calls[] = {0xD148A8, 0xD15048};
-constexpr uint32_t Were[] = {0x94012536, 0x940123E6};
+// every place the load plan patches (gen_plan.py), and what is there in the game
+constexpr struct { uint64_t at; uint32_t was; } Sites[] = {
+    {0xD148A8, 0x94012536}, {0xD15048, 0x940123E6}, {0xD14948, 0x9400179E}, {0xD150E8, 0x940020AE},
+    {0xD1BA34, 0x97F68607}, {0xD1C65C, 0x97F682FD}, {0xABD250, 0xA9BE4FF4}, {0x10E3E30, 0xF81B0FF9},
+    {0x10E4110, 0xF81C0FF7}, {0x10E3C90, 0xF0000F68}, {0xCE3E20, 0xFC190FE8}, {0xCB0D60, 0xFC1B0FE8},
+    {0xCC6270, 0xFC1A0FE8}, {0x10E5CA0, 0xB0000F68}, {0xD74780, 0xA9BE4FF4},
+};
 
 struct Game {
     std::map<uint64_t, std::vector<uint8_t>> mem; // base -> bytes
@@ -28,7 +34,7 @@ struct Game {
     static uint8_t* Ptr(uint64_t a) { return reinterpret_cast<uint8_t*>(a); }
     Game() {
         if (mmap(Ptr(Main), BlockAt + 0x100000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != Ptr(Main)) std::abort();
-        for (int i = 0; i < 2; ++i) std::memcpy(Ptr(Main + Calls[i]), &Were[i], 4);
+        for (const auto& s : Sites) std::memcpy(Ptr(Main + s.at), &s.was, 4);
     }
     static int Read(void* u, uint64_t a, void* out, size_t n) {
         if (a >= Main && a + n <= Main + BlockAt + 0x100000) { std::memcpy(out, Ptr(a), n); return 1; }
@@ -76,8 +82,45 @@ struct Game {
 int failed = 0;
 uint64_t block = 0; size_t block_size = 0;
 void Check(bool ok, const char* what) { std::printf("%s: %s\n", ok ? "ok" : "FAILED", what); failed += !ok; }
-/// The word the module keeps for guest/panel.s: above 0 the game leaves its battle panel out
+/// The word the module keeps for guest/panel.c: above 0 the game leaves its battle panel out
 uint32_t Hidden() { uint32_t v; std::memcpy(&v, Game::Ptr(block + block_size - 0x4000), 4); return v; }
+uint8_t* Mail(uint32_t at) { return Game::Ptr(block + block_size - 0x4000 + at); }
+uint32_t Mail32(uint32_t at) { uint32_t v; std::memcpy(&v, Mail(at), 4); return v; }
+
+// What guest/panel.c would write for one frame
+struct Frame {
+    std::vector<uint8_t> b = std::vector<uint8_t>(16);
+    uint8_t* New(int kind, int window, int x, int y) {
+        b.resize(b.size() + 64);
+        uint8_t* r = b.data() + b.size() - 64;
+        const int16_t at[2] = {int16_t(x), int16_t(y)};
+        r[0] = uint8_t(kind); r[1] = uint8_t(window);
+        std::memcpy(r + 4, at, 4);
+        return r;
+    }
+    static void Args(uint8_t* r, uint32_t a, uint32_t b = 0, uint32_t c = 0, uint32_t d = 0) { const uint32_t v[] = {a, b, c, d}; std::memcpy(r + 8, v, 16); }
+    void Text(int w, int x, int y, const char* s, int colour = 7) {
+        uint8_t* r = New(1, w, x, y); Args(r, colour); r += 24;
+        for (; *s; ++s) *r++ = uint8_t(*s - 0x20);
+        *r = 0xFF;
+    }
+    void Letters(int w, int x, int y, const char* s) { for (int i = 0; s[i]; ++i) Args(New(2, w, x + i * 14, y), uint32_t(i % 8), uint32_t(s[i] - 0x20)); }
+    void Number(int w, int x, int y, int v, int digits, int colour = 7) { Args(New(3, w, x, y), v, digits, colour); }
+    void Icon(int w, int x, int y, int u, int v, int iw, int ih, int palette = 1) { Args(New(4, w, x, y), u | v << 16, iw | ih << 16, palette); }
+    void Scroll(int w, int shown, int rows, int first, int x, int y, int sw, int sh) {
+        const int16_t v[] = {int16_t(shown), int16_t(rows), int16_t(first), int16_t(x), int16_t(y), int16_t(sw), int16_t(sh)};
+        std::memcpy(New(5, w, 0, 0) + 24, v, 14);
+    }
+    void Glyph(int w, int x, int y) { Args(New(6, w, x, y), 7, 0xD5); }
+    void Send(int hx = 0, int hy = 0) {
+        const uint32_t head[2] = {uint32_t(b.size() / 64), hx || hy};
+        const int16_t at[2] = {int16_t(hx), int16_t(hy)};
+        std::memcpy(b.data(), head, 8); std::memcpy(b.data() + 8, at, 4);
+        const uint32_t n = Mail32(8) + 1;
+        std::memcpy(Mail(0x1000 + ((n - 1) & 1) * 0x1800), b.data(), b.size());
+        std::memcpy(Mail(8), &n, 4);
+    }
+};
 std::vector<uint32_t> last;
 
 void Shot(PnRt* rt, const std::filesystem::path& out) {
@@ -104,6 +147,63 @@ void Page(PnRt* rt, const char* want, const char* when) {
     std::printf("%s: %s [%s]\n", ok ? "ok" : "FAILED", when, s);
     failed += !ok;
 }
+struct Rect { int x, y, w, h; };
+void Window(Game& g, int id, bool open, std::vector<Rect> boxes) {
+    const uint32_t r = 0x91C340 + id * 0x98;
+    g.Set<uint8_t>(0xDC2068 + id, open ? 2 : 0);
+    if (!open) return;
+    g.Set<int16_t>(r, 0); g.Set<int16_t>(r + 2, 344); g.Set<uint16_t>(r + 0x10, uint16_t(boxes.size()));
+    uint32_t at = r + 0x12;
+    for (const Rect& b : boxes) for (int v : {b.x, b.y - 344, b.w, b.h}) { g.Set<int16_t>(at, int16_t(v)); at += 2; }
+}
+int Pixels(uint32_t colour, int x0, int y0, int x1, int y1) {
+    int n = 0;
+    for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) n += (last[size_t(y) * 1240 + x] & 0xFFFFFF) == colour;
+    return n;
+}
+void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
+    // How x86 0x6D797C finds what a window shows
+    const uint32_t cases[] = {0x6D79A5, 0x6D79AF, 0x6D79CF, 0x6D79D9, 0x6D7B1B, 0x6D7B45, 0x6D7B29};
+    for (uint32_t i = 0; i < 7; ++i) g.Set<uint32_t>(0x6D7B5A + i * 4, cases[i]);
+    for (uint32_t w = 0; w < 29; ++w) g.Set<uint8_t>(0x6D7B9E + w, 0);
+    for (uint8_t i = 1; i < 7; ++i) g.Set<uint8_t>(0x6D7B9E + (i == 1 ? 1 : i + 3), i);
+    g.Set<uint32_t>(0xDC3630, 0x91C340);
+    Window(g, 0, true, {{0, 344, 640, 136}});
+    Window(g, 1, true, {{120, 344, 190, 120}});
+    const auto commands = [](Frame& f) {
+        const char* names[] = {"Attack", "Magic", "Summon", "Item", "Steal", "Sense"};
+        for (int i = 0; i < 6; ++i) f.Text(1, 156 + (i / 4) * 104 - (i / 4) * 16, 350 + (i % 4) * 24, names[i], i == 4 ? 0 : 7);
+    };
+    for (int i = 0; i < 8; ++i) pn_rt_tick(rt);
+    Check(Mail32(4) == (1u << 1 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9), "the menus are asked for, the arena is not");
+    { Frame f; commands(f); f.Send(106, 350); }
+    Shot(rt, out / "7-commands.png");
+    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) > 500, "the commands are on the page");
+    Window(g, 5, true, {{70, 344, 470, 136}});
+    { Frame f; commands(f); f.Scroll(5, 4, 320, 40, 515, 354, 20, 116);
+      const char* names[] = {"Potion", "Hi-Potion", "Phoenix Down", "Grenade", "Ether"};
+      for (int i = 0; i < 5; ++i) { f.Icon(5, 94, 356 + i * 32, 96, 112, 16, 16); f.Glyph(5, 366, 364 + i * 32); f.Number(5, 378, 364 + i * 32, i == 1 ? 5 : 12 + i, 2); f.Text(5, 130, 360 + i * 32, names[i], i == 3 ? 0 : 7); }
+      f.Send(46, 360); }
+    Shot(rt, out / "8-items.png");
+    Window(g, 5, false, {});
+    Window(g, 6, true, {{0, 344, 500, 136}, {500, 344, 140, 136}});
+    { Frame f; commands(f); f.Scroll(6, 3, 18, 6, 476, 354, 20, 116);
+      const char* names[] = {"Cure", "Fire", "Ice", "Lightning", "Restore", "Quake", "Bio", "Barrier", "Comet"};
+      for (int i = 0; i < 9; ++i) f.Text(6, 42 + (i % 3) * 156, 368 + (i / 3) * 32, names[i], i > 6 ? 0 : 7);
+      f.Icon(6, 534, 352, 0, 16, 40, 16); f.Number(6, 528, 388, 4, 3); f.Number(6, 578, 388, 50, 3); f.Icon(6, 570, 388, 216, 0, 4, 8); f.Send(2, 368); }
+    Shot(rt, out / "9-magic.png");
+    Window(g, 6, false, {});
+    Window(g, 7, true, {{150, 344, 260, 100}});
+    { Frame f; commands(f); f.Letters(7, 172, 352, "Limit"); f.Icon(7, 280, 352, 72, 16, 8, 8); f.Text(7, 180, 380, "Braver"); f.Text(7, 180, 410, "Cross-slash"); f.Send(136, 380); }
+    Shot(rt, out / "10-limit.png");
+    { Frame f; f.Send(); }
+    Shot(rt, out / "11-nothing-written.png");
+    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) == 0 && Pixels(0xB8C0D8, 20, 772, 1220, 1064) == 0, "windows the game drew itself show no empty boxes");
+    Window(g, 7, false, {}); Window(g, 1, false, {});
+    { Frame f; f.Send(); }
+    Shot(rt, out / "12-closed.png");
+    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) == 0, "closed menus leave nothing behind");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -128,11 +228,14 @@ int main(int argc, char** argv) {
     PnRt* rt = pn_rt_create(&c);
     if (!rt) { std::fprintf(stderr, "FAILED: the package did not load\n"); return 1; }
 
-    for (const uint64_t at : Calls) {
+    int patched = 0;
+    for (const auto& s : Sites) {
         uint32_t w;
-        std::memcpy(&w, Game::Ptr(Main + at), 4);
-        Check(block && w == (0x94000000 | uint32_t((block + (at == Calls[1]) * 28 * 4 - (Main + at)) / 4)), "drawing a window goes to guest/panel.s");
+        std::memcpy(&w, Game::Ptr(Main + s.at), 4);
+        const int64_t to = int64_t(Main + s.at) + (int64_t(int32_t(w << 6)) >> 6) * 4;
+        patched += w != s.was && uint64_t(to) >= block && uint64_t(to) < block + 0x4000;
     }
+    Check(block && patched == int(std::size(Sites)), "every patched place goes to guest/panel.c");
     if (!block) return 1;
 
     Shot(rt, out / "1-nothing-yet.png"); Page(rt, "waiting", "before the game sets its memory up");
@@ -157,6 +260,8 @@ int main(int argc, char** argv) {
     g.Fighter(2, 277, 277, 61, 75); g.Gauges(2, 0x2000, 0, 0, 40, 0);
     Shot(rt, out / "5-battle.png"); Page(rt, "party", "a battle");
     Check(Hidden() == 120, "in a battle the panel is left out");
+    Check(Mail32(4) == 0, "tables that are not as known: the menus stay in the game");
+    Menus(g, rt, out);
     pn_rt_set_present(rt, 0);
     { const uint32_t one = 1; std::memcpy(Game::Ptr(block + block_size - 0x4000), &one, 4); }
     for (int i = 0; i < 10; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }

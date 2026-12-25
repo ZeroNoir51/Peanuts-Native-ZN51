@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. It only reads the game's data. While its page is
-// up it asks for the game's own battle panel to be left out, through the package's load plan (guest/panel.s); nothing else is written.
+// up in a battle it asks the game to leave out its panel and to write its menus down instead of drawing them, through the package's load
+// plan (guest/panel.c); nothing else is written.
 //
 // The Switch game is the PC game recompiled, and it still names its data by the PC's 32-bit addresses. main turns one into a
 // real pointer with a table of 4 KiB pages (its function at main+0x10FC3A0): host = table[pc >> 12] + (pc & 0xFFF), the table
 // at main+0x12EACE8 (.bss). Peek() does the same, so every address below is the PC game's own.
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -40,7 +42,20 @@ constexpr u32 GaugeSize = 0x440;
 constexpr u32 LimitReady = 0x9A889E; // u16, one bit per place
 constexpr u32 CommandOpen = 0xDC2069; // u8, 2 while a member is choosing a command ...
 constexpr u32 CommandOf = 0xDC3C7C;   // ... u8, and whose turn it is (the panel makes that name blink)
-constexpr u32 PanelHidden = 120;      // the countdown of guest/panel.s, in frames: two seconds at 60
+constexpr u32 PanelHidden = 120;      // the countdown of guest/panel.c, in frames: two seconds at 60
+constexpr u32 WindowOpen = 0xDC2068;  // u8 for each of the battle's 32 windows, 0 = closed
+constexpr u32 WindowTable = 0xDC3630; // pointer to their records: s16 x, y; +0x10 the number of boxes; +0x12 s16 x, y, width, height of each
+constexpr u32 WindowSize = 0x98;
+constexpr u32 ContentsCase = 0x6D7B5A; // how x86 0x6D797C finds what a window shows: a u8 per window at +0x44 picks one of these addresses
+
+// The mailbox, as guest/panel.c has it
+constexpr u32 MailMask = 4, MailFrames = 8, MailFrame = 0x1000, MailFrameSize = 0x1800, MailRecord = 64, MailMost = 95;
+enum Kind : u8 { KindText = 1, KindLetter, KindNumber, KindIcon, KindScroll, KindGlyph };
+
+// The page's place for the menus (gen_manifest.py): the bottom of the game's 640 x 480 screen, enlarged
+constexpr int MenuX = 20, MenuY = 772, MenuHeight = 156;
+constexpr double MenuScale = 1.875;
+constexpr int MenuTexts = 40, MenuIcons = 16, DigitWidth = 17, HandWidth = 90;
 
 // Mode's values (FFNx, enum ff7_game_modes)
 constexpr u16 ModeBattle = 2;
@@ -172,7 +187,84 @@ bool Picture(const std::vector<u8>& t, u32 w256, u32 h256, bool glow, std::vecto
     return true;
 }
 
-// Keys: "module:face/<character id>" and "module:title"
+// The numbers of a key, "12_-3_4"
+std::vector<int> Numbers(std::string_view s) {
+    std::vector<int> out;
+    while (!s.empty() && out.size() < 64) {
+        const bool minus = s.front() == '-';
+        if (minus)
+            s.remove_prefix(1);
+        int v = 0, digits = 0;
+        for (; !s.empty() && s.front() >= '0' && s.front() <= '9' && digits < 5; ++digits, s.remove_prefix(1))
+            v = v * 10 + (s.front() - '0');
+        if (!digits || (!s.empty() && s.front() != '_'))
+            return {};
+        if (!s.empty())
+            s.remove_prefix(1);
+        out.push_back(minus ? -v : v);
+    }
+    return out;
+}
+
+// "u_v_w_h_palette": a piece of the battle's four sheets, which lie 2 x 2, in one of their 16 palettes of 16 colours; colour 0 is clear.
+// It goes to the top left of an IconW x IconH picture, so that every icon can share a widget's size.
+constexpr u32 IconW = 96, IconH = 32;
+bool Icon(const EdenDsmodHostApi& h, std::string_view key, std::vector<u8>& out) {
+    const auto n = Numbers(key);
+    if (n.size() != 5 || n[0] < 0 || n[1] < 0 || n[2] < 1 || n[3] < 1 || n[4] < 0 || n[4] > 15)
+        return false;
+    out.assign(std::size_t(IconW) * IconH * 4, 0);
+    static constexpr const char* Sheets[] = {"btl_win_a_h.tex", "btl_win_b_h.tex", "btl_win_c_h.tex", "btl_win_d_h.tex"};
+    std::vector<u8> sheet[4];
+    for (u32 y = 0; y < std::min<u32>(IconH, u32(n[3])); ++y)
+        for (u32 x = 0; x < std::min<u32>(IconW, u32(n[2])); ++x) {
+            const u32 u = u32(n[0]) + x, v = u32(n[1]) + y;
+            if (u > 511 || v > 511)
+                continue;
+            const u32 at = (u >> 8) + 2 * (v >> 8);
+            auto& t = sheet[at];
+            if (t.empty())
+                t = LgpFile(h, Sheets[at]);
+            if (t.size() < TexHeader + 1024 + 65536 || dsmod_sdk::Le32(t.data() + 60) != 256 || dsmod_sdk::Le32(t.data() + 64) != 256)
+                return false;
+            const u32 c = t[TexHeader + 1024 + (v & 255) * 256 + (u & 255)] & 15;
+            const u8* p = t.data() + TexHeader + (u32(n[4]) * 16 + c) * 4;
+            u8* o = out.data() + (std::size_t(y) * IconW + x) * 4;
+            if (c)
+                o[0] = p[2], o[1] = p[1], o[2] = p[0], o[3] = 255;
+        }
+    return true;
+}
+
+// "x_y_w_h_x_y_w_h...": the boxes of the open menus, on the page's place for them; drawn here, in the game's style
+bool Boxes(std::string_view key, std::vector<u8>& out, u32& w, u32& h) {
+    const auto n = Numbers(key);
+    if (n.empty() || n.size() % 4)
+        return false;
+    w = u32(640 * MenuScale);
+    h = u32(MenuHeight * MenuScale);
+    out.assign(std::size_t(w) * h * 4, 0);
+    for (std::size_t i = 0; i < n.size(); i += 4) {
+        const int x0 = int(n[i] * MenuScale), y0 = int(n[i + 1] * MenuScale), bw = int(n[i + 2] * MenuScale), bh = int(n[i + 3] * MenuScale);
+        for (int y = std::max(0, -y0); y < bh && y0 + y < int(h); ++y)
+            for (int x = std::max(0, -x0); x < bw && x0 + x < int(w); ++x) {
+                const int edge = std::min({x, y, bw - 1 - x, bh - 1 - y});
+                const int cx = std::min(x, bw - 1 - x), cy = std::min(y, bh - 1 - y);
+                if (cx + cy < 5)
+                    continue; // the corners
+                u8* o = out.data() + (std::size_t(y0 + y) * w + u32(x0 + x)) * 4;
+                const bool line = edge < 5 || cx + cy < 9;
+                const int shade = 176 - 112 * (x * bh + y * bw) / std::max(1, 2 * bw * bh); // from light at the top left to dark
+                o[0] = u8(line ? (edge < 1 || edge > 3 ? 88 : 208) : shade / 10);
+                o[1] = u8(line ? (edge < 1 || edge > 3 ? 92 : 212) : shade / 8);
+                o[2] = u8(line ? (edge < 1 || edge > 3 ? 104 : 224) : shade);
+                o[3] = 255;
+            }
+    }
+    return true;
+}
+
+// Keys: "module:face/<character id>", "module:title", "module:icon/<Icon>" and "module:menu/<Boxes>"
 EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void* to, EdenDsmodImageSink sink) {
     try {
         if (!h || !key || !sink || !h->read_romfs)
@@ -180,6 +272,16 @@ EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void*
         const std::string_view k{key};
         constexpr std::string_view Face = "module:face/";
         const bool title = k == "module:title";
+        for (const std::string_view kind : {std::string_view{"module:icon/"}, std::string_view{"module:menu/"}}) {
+            if (!k.starts_with(kind))
+                continue;
+            std::vector<u8> px;
+            u32 pw = IconW, ph = IconH;
+            if (!(kind == "module:icon/" ? Icon(*h, k.substr(kind.size()), px) : Boxes(k.substr(kind.size()), px, pw, ph)))
+                return EDEN_DSMOD_FALSE;
+            sink(to, pw, ph, px.data(), px.size());
+            return EDEN_DSMOD_TRUE;
+        }
         std::string name = "buster";
         if (!title) {
             if (!k.starts_with(Face))
@@ -218,7 +320,19 @@ struct Member {
     int level = 0, hp = 0, hp_max = 0, mp = 0, mp_max = 0;
     bool fighting = false, turn = false, limit_ready = false; // the rest only while fighting
     int time = 0, limit = 0, barrier = 0, magic_barrier = 0;
+    bool has_barrier = false, has_magic_barrier = false;
     std::string states;
+};
+
+// The battle menus of one frame, on the page
+struct Menu {
+    struct Text { int x = 0, y = 0, colour = 0; std::string text; };
+    struct Icon { int x = 0, y = 0; std::string key; };
+    std::vector<Text> texts;
+    std::vector<Icon> icons;
+    std::string boxes;
+    bool hand = false, scroll = false;
+    int hand_x = 0, hand_y = 0, scroll_x = 0, scroll_y = 0;
 };
 
 class Reader {
@@ -227,9 +341,13 @@ public:
         if (e && e->store_u32 && e->mailbox_size >= 4)
             mailbox_ = *e;
     }
-    void HidePanel(bool hide) {
-        if (mailbox_.store_u32)
-            mailbox_.store_u32(mailbox_.userdata, 0, hide ? PanelHidden : 0);
+    /// `menus`: the windows the game is to write down, not draw
+    void HidePanel(bool hide, u32 menus = 0) {
+        if (!mailbox_.store_u32)
+            return;
+        if (mailbox_.mailbox_size >= MailFrame + 2 * MailFrameSize)
+            mailbox_.store_u32(mailbox_.userdata, MailMask, hide ? menus : 0);
+        mailbox_.store_u32(mailbox_.userdata, 0, hide ? PanelHidden : 0);
     }
     void Sample(const EdenDsmodHostApi& h) {
         u16 mode = 0;
@@ -243,6 +361,7 @@ public:
         if (!ready) {
             // A change of module can pass through 0 for a moment: the page only goes back to the logo when it lasts.
             HidePanel(false);
+            menu_ = {};
             if (loaded_ && ++missing_ < 30 && mode != 20)
                 return Publish(h);
             loaded_ = false;
@@ -255,12 +374,209 @@ public:
         seconds_ = seconds;
         place_ = Text(place, sizeof(place));
         battle_ = mode == ModeBattle;
-        Publish(h);
         // Only when everything the panel shows was read for every member
-        HidePanel(battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; }));
+        const bool hide = battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; });
+        const u32 menus = hide ? MenuWindows(h) : 0;
+        if (!menus || !ReadMenu(h, menus))
+            menu_ = {};
+        Publish(h);
+        HidePanel(hide, menus);
     }
 
 private:
+    // The windows that are menus this page can show, found the way the game finds what to draw in them. Not among them: the panel, the texts
+    // at the top, and what is more picture than text (the reels of Tifa and Cait Sith, the arena). 0 when the game's tables are not as known.
+    static u32 MenuWindows(const EdenDsmodHostApi& h) {
+        static constexpr u32 Menus[] = {0x6D79AF /* commands */, 0x6D79CF /* items */, 0x6D79D9 /* magic */, 0x6D79E3 /* enemy skills */,
+                                        0x6D79ED /* summons */, 0x6D79F7 /* change */, 0x6D7A9E /* defend */, 0x6D7B1B /* limits */,
+                                        0x6D7B22 /* coin */, 0x6D7B29 /* targets */, 0x6D7B30 /* manipulate */};
+        u8 pick[29];
+        if (!Peek(h, ContentsCase + 0x44, pick, sizeof(pick)))
+            return 0;
+        u32 out = 0;
+        for (u32 w = 0; w < sizeof(pick); ++w) {
+            u8 at[4];
+            if (!Peek(h, ContentsCase + pick[w] * 4u, at, 4))
+                return 0;
+            const u32 to = dsmod_sdk::Le32(at);
+            if (w == 0 ? to != 0x6D79A5 : w == 1 && to != Menus[0])
+                return 0;
+            if (w && std::find(std::begin(Menus), std::end(Menus), to) != std::end(Menus))
+                out |= 1u << w;
+        }
+        return out;
+    }
+
+    // The last frame the game finished writing. It fills the other one meanwhile, and this one again after that: a copy counts only when no
+    // frame was finished while it was made.
+    bool CopyFrame(std::vector<u8>& out) const {
+        if (!mailbox_.load_u32 || !mailbox_.load_u64 || mailbox_.mailbox_size < MailFrame + 2 * MailFrameSize)
+            return false;
+        void* const to = mailbox_.userdata;
+        for (int tries = 0; tries < 3; ++tries) {
+            u32 frames = 0, count = 0, after = 0;
+            if (!mailbox_.load_u32(to, MailFrames, &frames) || !frames)
+                return false;
+            const u32 at = MailFrame + ((frames - 1) & 1) * MailFrameSize;
+            if (!mailbox_.load_u32(to, at, &count))
+                return false;
+            count = std::min(count, MailMost);
+            out.resize(16 + std::size_t(count) * MailRecord);
+            for (u32 i = 0; i < out.size(); i += 8) {
+                u64 v = 0;
+                if (!mailbox_.load_u64(to, at + i, &v))
+                    return false;
+                std::memcpy(out.data() + i, &v, 8);
+            }
+            if (mailbox_.load_u32(to, MailFrames, &after) && after == frames)
+                return true;
+        }
+        return false;
+    }
+
+    struct Box { int x, y, w, h; };
+    bool ReadMenu(const EdenDsmodHostApi& h, u32 menus) {
+        std::vector<u8> f;
+        if (!CopyFrame(f))
+            return !menu_.boxes.empty(); // the last one stays for this tick
+        const u32 count = u32((f.size() - 16) / MailRecord);
+        if (!count)
+            return false; // nothing open, or the game's low resolution drawing, whose menus stay in the game
+        const auto s16_at = [](const u8* p) { return int(s16(dsmod_sdk::Le16(p))); };
+        u8 open[29], pointer[4];
+        if (!Peek(h, WindowOpen, open, sizeof(open)) || !Peek(h, WindowTable, pointer, 4))
+            return false;
+        std::vector<Box> boxes[32], all;
+        for (u32 w = 1; w < sizeof(open); ++w) {
+            if (!open[w] || !(menus >> w & 1))
+                continue;
+            u8 r[0x12 + 4 * 8];
+            if (!Peek(h, dsmod_sdk::Le32(pointer) + w * WindowSize, r, sizeof(r)))
+                return false;
+            const u32 n = std::min<u32>(dsmod_sdk::Le16(r + 0x10), 4);
+            for (u32 i = 0; i < n; ++i) {
+                const u8* b = r + 0x12 + i * 8;
+                const Box box{s16_at(r) + s16_at(b), s16_at(r + 2) + s16_at(b + 2), s16_at(b + 4), s16_at(b + 6)};
+                if (box.w >= 8 && box.h >= 8 && box.w <= 640 && box.h <= 480 && box.x > -640 && box.x < 640 && box.y > -480 && box.y < 480)
+                    boxes[w].push_back(box);
+            }
+            all.insert(all.end(), boxes[w].begin(), boxes[w].end());
+        }
+        if (all.empty())
+            return false;
+        int top = 480, bottom = 0;
+        for (const Box& b : all)
+            top = std::min(top, b.y), bottom = std::max(bottom, std::min(480, b.y + b.h));
+        top = std::max(top, bottom - MenuHeight);
+
+        Menu m;
+        const auto px = [](int x) { return int(MenuX + x * MenuScale); };
+        const auto py = [&](int y) { return int(MenuY + (y - top) * MenuScale); };
+        const auto in = [](const std::vector<Box>& v, int x, int y) {
+            return std::any_of(v.begin(), v.end(), [&](const Box& b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; });
+        };
+        // Windows cover the ones before them, and a list that scrolls draws a row more than its window shows
+        const auto seen = [&](u32 w, int x, int y) {
+            if (w >= 32 || !in(boxes[w], x, y))
+                return false;
+            for (u32 over = w + 1; over < 32; ++over)
+                if (in(boxes[over], x, y))
+                    return false;
+            return true;
+        };
+        for (u32 i = 0; i < count; ++i) {
+            const u8* r = f.data() + 16 + i * MailRecord;
+            const u32 w = r[1];
+            const int x = s16_at(r + 4), y = s16_at(r + 6);
+            const auto a = [&](int n) { return dsmod_sdk::Le32(r + 8 + n * 4); };
+            const u8* data = r + 24;
+            if (r[0] == KindScroll) {
+                const int shown = s16_at(data), rows = s16_at(data + 2), first = s16_at(data + 4), sx = s16_at(data + 6), sy = s16_at(data + 8),
+                          sh = s16_at(data + 12);
+                if (rows > shown && shown > 0 && sh > 24 && seen(w, sx, sy + 12)) {
+                    m.scroll = true;
+                    m.scroll_x = px(sx);
+                    m.scroll_y = py(sy + (sh - 24) * std::clamp(first, 0, rows - shown) / (rows - shown));
+                }
+                continue;
+            }
+            if (!seen(w, x + 4, y + (r[0] == KindIcon ? 4 : 10)))
+                continue;
+            if (r[0] == KindIcon && a(0) == 216 && a(1) == (4 | 8 << 16)) { // the stroke of "4 / 50": in the letters of the numbers
+                if (m.texts.size() < MenuTexts)
+                    m.texts.push_back({px(x) + 4, py(y - 3), 7, "/"});
+                continue;
+            }
+            if (r[0] == KindIcon) {
+                char key[48];
+                std::snprintf(key, sizeof(key), "module:icon/%u_%u_%u_%u_%u", (a(0) & 0xFFFF) * 2, (a(0) >> 16) * 2, (a(1) & 0xFFFF) * 2,
+                              (a(1) >> 16) * 2, a(2) & 15);
+                if (m.icons.size() < MenuIcons)
+                    m.icons.push_back({px(x), py(y), key});
+                continue;
+            }
+            // The game's digits are lower than its letters, and are drawn that much further down
+            const int up = r[0] == KindNumber || r[0] == KindGlyph ? 3 : 0;
+            Menu::Text t{px(x), py(y - up), int(a(0) & 7), {}};
+            switch (r[0]) {
+            case KindText:
+                t.text = Text(data, 40);
+                break;
+            case KindLetter: { // one by one, in colours that run through the word: Limit
+                const u8 c = u8(a(1));
+                t.text = c ? Text(&c, 1) : " ";
+                t.colour = 6;
+                if (i && r[0] == r[-int(MailRecord)] && r[1] == r[1 - int(MailRecord)] && s16_at(r + 6 - MailRecord) == y && !m.texts.empty() &&
+                    m.texts.back().y == t.y) {
+                    m.texts.back().text += t.text;
+                    continue;
+                }
+                break;
+            }
+            case KindNumber: { // to the right of its place, which has 14 for each of so many digits; the page's digits are DigitWidth
+                const std::string n = std::to_string(a(0));
+                t.x = px(x + 14 * std::max(int(a(1) & 15), int(n.size()))) - DigitWidth * int(n.size());
+                t.text = n;
+                t.colour = int(a(2) & 7);
+                break;
+            }
+            case KindGlyph:
+                t.text = a(1) == 0xD5 ? ":" : "";
+                break;
+            default:
+                break;
+            }
+            if (!t.text.empty() && m.texts.size() < MenuTexts)
+                m.texts.push_back(std::move(t));
+        }
+        if (dsmod_sdk::Le32(f.data() + 4)) {
+            m.hand = true;
+            m.hand_x = px(s16_at(f.data() + 8));
+            m.hand_y = py(s16_at(f.data() + 10));
+            // It points at what is right of it, and must not cover it
+            const auto clear = [&, at = m.hand_x](int x, int y) {
+                if (std::abs(y - m.hand_y) < 24 && x > at && x < at + HandWidth)
+                    m.hand_x = std::min(m.hand_x, x - HandWidth);
+            };
+            for (const auto& t : m.texts)
+                clear(t.x, t.y);
+            for (const auto& i : m.icons)
+                clear(i.x, i.y);
+        }
+        // A window can grow while it opens: a picture is only asked for once its boxes hold still
+        std::string key = "module:menu/";
+        for (const Box& b : all) {
+            char one[48];
+            std::snprintf(one, sizeof(one), "%s%d_%d_%d_%d", key.back() == '/' ? "" : "_", b.x, b.y - top, b.w, b.h);
+            key += one;
+        }
+        still_ = key == boxes_seen_ ? still_ + 1 : 0;
+        boxes_seen_ = key;
+        m.boxes = still_ >= 2 ? key : menu_.boxes;
+        menu_ = std::move(m);
+        return true;
+    }
+
     static bool ReadParty(const EdenDsmodHostApi& h, u16 mode, Member (&out)[3], int& count) {
         u8 ids[3];
         if (!Peek(h, Party, ids, 3))
@@ -320,7 +636,10 @@ private:
         m.magic_barrier = std::min<int>(dsmod_sdk::Le16(g + 6), 256);
         m.limit_ready = ready >> place & 1;
         m.turn = open == 2 && whose == place;
-        m.states = States(dsmod_sdk::Le32(a));
+        const u32 states = dsmod_sdk::Le32(a);
+        m.has_barrier = states >> 16 & 1;
+        m.has_magic_barrier = states >> 17 & 1;
+        m.states = States(states);
     }
 
     void Publish(const EdenDsmodHostApi& h) const {
@@ -334,12 +653,17 @@ private:
         std::snprintf(time, sizeof(time), "%u:%02u", seconds_ / 3600, seconds_ / 60 % 60);
         h.publish_text(h.userdata, "time", time);
         h.publish_text(h.userdata, "place", place_.empty() ? "-" : place_.c_str());
+        num("field", !battle_);
+        PublishMenu(h);
+        // Twice a second between the two looks of a full LIMIT
+        const bool blink = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 250 % 2;
         for (int i = 0; i < 3; ++i) {
             const Member& m = party_[i];
             char k[16];
             const auto key = [&](const char* f) { std::snprintf(k, sizeof(k), "p%d.%s", i, f); return k; };
             num(key("on"), m.on);
-            num(key("empty"), !m.on);
+            num(key("c.empty"), !m.on && !battle_);
+            num(key("f.empty"), !m.on && battle_);
             h.publish_text(h.userdata, key("name"), m.name.c_str());
             char face[24];
             std::snprintf(face, sizeof(face), "module:face/%d", m.face);
@@ -351,9 +675,10 @@ private:
             num(key("mpmax"), m.mp_max);
             // The game's own rule: HP and MP turn yellow at a quarter or less, red at 0 HP
             const bool ko = m.on && !m.hp, low = m.on && m.hp && m.hp * 4 <= m.hp_max;
-            // The card has two layouts, c: calm, f: fighting
+            // The card has two layouts, c: calm, f: in a battle, and g: what the battle has set up of it
+            num(key("g"), m.fighting);
             for (const bool f : {false, true}) {
-                const bool on = m.on && m.fighting == f;
+                const bool on = m.on && battle_ == f;
                 num(key(f ? "f" : "c"), on);
                 num(key(f ? "f.ko" : "c.ko"), on && ko);
                 num(key(f ? "f.low" : "c.low"), on && low);
@@ -365,14 +690,49 @@ private:
             num(key("charged"), m.fighting && m.time == 0xFFFF);
             num(key("limit"), m.limit_ready ? 0xFFFF : m.limit);
             num(key("filling"), m.fighting && !m.limit_ready);
-            num(key("ready"), m.fighting && m.limit_ready);
+            num(key("ready"), m.fighting && m.limit_ready && !blink);
+            num(key("ready2"), m.fighting && m.limit_ready && blink);
             num(key("bar"), m.barrier);
             num(key("mbar"), m.magic_barrier);
+            num(key("has"), m.fighting && m.has_barrier);
+            num(key("mhas"), m.fighting && m.has_magic_barrier);
             h.publish_text(h.userdata, key("states"), m.states.c_str());
         }
     }
 
+    void PublishMenu(const EdenDsmodHostApi& h) const {
+        const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
+        char k[16];
+        const auto key = [&](char kind, std::size_t i, const char* f) { std::snprintf(k, sizeof(k), "%c%u.%s", kind, unsigned(i), f); return k; };
+        num("menu.on", !menu_.boxes.empty());
+        h.publish_text(h.userdata, "menu", menu_.boxes.c_str());
+        for (std::size_t i = 0; i < menu_.texts.size(); ++i) {
+            const auto& t = menu_.texts[i];
+            // The game's text colours: grey, blue, red, purple, green, cyan, yellow, white
+            static constexpr const char* Colours[] = {"grey", "cyan", "red", "red", "cyan", "cyan", "yellow", "white"};
+            num(key('t', i, Colours[t.colour]), 1);
+            num(key('t', i, "x"), t.x);
+            num(key('t', i, "y"), t.y);
+            h.publish_text(h.userdata, key('t', i, "s"), t.text.c_str());
+        }
+        for (std::size_t i = 0; i < menu_.icons.size(); ++i) {
+            num(key('i', i, "on"), 1);
+            num(key('i', i, "x"), menu_.icons[i].x);
+            num(key('i', i, "y"), menu_.icons[i].y);
+            h.publish_text(h.userdata, key('i', i, "src"), menu_.icons[i].key.c_str());
+        }
+        num("hand", menu_.hand);
+        num("hand.x", menu_.hand_x);
+        num("hand.y", menu_.hand_y);
+        num("scroll", menu_.scroll);
+        num("scroll.x", menu_.scroll_x);
+        num("scroll.y", menu_.scroll_y);
+    }
+
     bool loaded_ = false, battle_ = false;
+    Menu menu_;
+    std::string boxes_seen_;
+    int still_ = 0;
     int missing_ = 0;
     Member party_[3];
     u32 gil_ = 0, seconds_ = 0;

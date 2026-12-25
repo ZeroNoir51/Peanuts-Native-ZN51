@@ -123,9 +123,9 @@ struct Frame {
 };
 std::vector<uint32_t> last;
 
-void Shot(PnRt* rt, const std::filesystem::path& out) {
+void Shot(PnRt* rt, const std::filesystem::path& out, int ticks = 90) {
     uint32_t w = 0, h = 0;
-    for (int i = 0; i < 90; ++i) {
+    for (int i = 0; i < ticks; ++i) {
         pn_rt_tick(rt);
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         uint32_t fw, fh;
@@ -178,7 +178,7 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Check(Mail32(4) == (1u << 1 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9), "the menus are asked for, the arena is not");
     { Frame f; commands(f); f.Send(106, 350); }
     Shot(rt, out / "7-commands.png");
-    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) > 500, "the commands are on the page");
+    Check(Pixels(0xFFFFFF, 20, 48, 1220, 364) > 500, "the commands are on the page");
     Window(g, 5, true, {{70, 344, 470, 136}});
     { Frame f; commands(f); f.Scroll(5, 4, 320, 40, 515, 354, 20, 116);
       const char* names[] = {"Potion", "Hi-Potion", "Phoenix Down", "Grenade", "Ether"};
@@ -198,11 +198,23 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Shot(rt, out / "10-limit.png");
     { Frame f; f.Send(); }
     Shot(rt, out / "11-nothing-written.png");
-    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) == 0 && Pixels(0xB8C0D8, 20, 72, 1220, 364) == 0, "windows the game drew itself show no empty boxes");
-    Window(g, 7, false, {}); Window(g, 1, false, {});
+    Check(Pixels(0xFFFFFF, 20, 48, 1220, 364) == 0 && Pixels(0xB8C0D8, 20, 48, 1220, 364) == 0, "windows the game drew itself show no empty boxes");
+    Window(g, 7, false, {});
+    { Frame f; commands(f); f.Send(120, 350); }
+    Shot(rt, out / "11-commands-again.png");
+    const auto before = last;
+    const auto same = [&] { int n = 0; for (int y = 48; y < 364; ++y) for (int x = 20; x < 1220; ++x) n += last[size_t(y) * 1240 + x] != before[size_t(y) * 1240 + x]; return n == 0; };
+    Window(g, 6, true, {{0, 400, 100, 30}});
+    g.Set<uint8_t>(0xDC2068 + 6, 1);
+    Shot(rt, out / "11-opening.png");
+    Check(same(), "a window that opens changes nothing until it has its size");
+    g.Set<uint8_t>(0xDC2068 + 6, 3);
+    Shot(rt, out / "11-closing.png");
+    Check(same(), "nor does one that closes");
+    Window(g, 6, false, {}); Window(g, 1, false, {});
     { Frame f; f.Send(); }
     Shot(rt, out / "12-closed.png");
-    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) == 0, "closed menus leave nothing behind");
+    Check(Pixels(0xFFFFFF, 20, 48, 1220, 364) == 0, "closed menus leave nothing behind");
 }
 } // namespace
 
@@ -246,19 +258,20 @@ int main(int argc, char** argv) {
     g.Char(0, "Cloud", 7, 302, 336, 54, 58); g.Char(1, "Barret", 6, 71, 334, 12, 34); g.Char(3, "Aeris", 8, 0, 277, 61, 75);
     g.Set<uint32_t>(Save + 0xB7C, 1234567); g.Set<uint32_t>(Save + 0xB80, 3 * 3600 + 7 * 60 + 9);
     g.Text(Save + 0xF0C, "Sector 7 Station"); g.Party(0, 1, 3); g.Mode(1);
-    Shot(rt, out / "3-field.png"); Page(rt, "party", "a field with three members");
+    Shot(rt, out / "3-field.png"); Page(rt, "field", "a field with three members");
     Check(Hidden() == 0, "outside a battle the panel is left alone");
 
     g.Party(0, 0xFF, 0xFF);
-    Shot(rt, out / "4-alone.png"); Page(rt, "party", "one member");
+    Shot(rt, out / "4-alone.png"); Page(rt, "field", "one member");
 
     g.Party(0, 1, 3); g.Mode(2); g.Set<uint8_t>(0xDC2069, 2); g.Set<uint8_t>(0xDC3C7C, 0); g.Set<uint16_t>(0x9A889E, 2);
+    Shot(rt, out / "4-fade.png", 14);
     g.Fighter(0, 120, 336, 50, 58); g.Fighter(1, 80, 334, 30, 34);
     g.Gauges(0, 0xFFFF, 0x4000, 256, 100, 1 << 16 | 1 << 17 | 1 << 8); g.Gauges(1, 0x9000, 0xFF00, 0, 0, 1 << 3 | 1 << 5 | 1 << 13);
-    Shot(rt, out / "5-battle-setting-up.png"); Page(rt, "party", "a battle whose third member is not set up yet");
+    Shot(rt, out / "5-battle-setting-up.png"); Page(rt, "battle", "a battle whose third member is not set up yet");
     Check(Hidden() == 0, "the panel stays until every member was read");
     g.Fighter(2, 277, 277, 61, 75); g.Gauges(2, 0x2000, 0, 0, 40, 0);
-    Shot(rt, out / "5-battle.png"); Page(rt, "party", "a battle");
+    Shot(rt, out / "5-battle.png"); Page(rt, "battle", "a battle");
     Check(Hidden() == 120, "in a battle the panel is left out");
     Check(Mail32(4) == 0, "tables that are not as known: the menus stay in the game");
     Menus(g, rt, out);
@@ -272,7 +285,7 @@ int main(int argc, char** argv) {
 
     g.Mode(0);
     for (int i = 0; i < 10; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
-    Page(rt, "party", "a moment between two modules");
+    Page(rt, "battle", "a moment between two modules");
     Check(Hidden() == 0, "the battle is over: the panel is left alone");
     g.Mode(20);
     Shot(rt, out / "6-title-again.png"); Page(rt, "waiting", "back at the title screen");

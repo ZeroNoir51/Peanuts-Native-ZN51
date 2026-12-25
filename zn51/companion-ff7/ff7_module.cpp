@@ -53,9 +53,13 @@ constexpr u32 MailMask = 4, MailFrames = 8, MailFrame = 0x1000, MailFrameSize = 
 enum Kind : u8 { KindText = 1, KindLetter, KindNumber, KindIcon, KindScroll, KindGlyph };
 
 // The page's place for the menus (gen_manifest.py): the bottom of the game's 640 x 480 screen, enlarged
-constexpr int MenuX = 20, MenuY = 72, MenuHeight = 156;
-constexpr double MenuScale = 1.875;
-constexpr int MenuTexts = 40, MenuIcons = 16, DigitWidth = 17, HandWidth = 62;
+constexpr int MenuX = 20, MenuY = 48, MenuW = 1200, MenuH = 316, MenuHeight = 156;
+// The sizes of letters gen_manifest.py has widgets for; one step of them is for this many pixels to one of the game's
+constexpr int SizeLeast = 5, SizeMost = 10;
+constexpr double PerSize = 0.375;
+constexpr double LetterMiddle = 6.7; // from a text's y to the middle of its capitals, in the game's pixels
+constexpr int MenuTexts = 40, MenuIcons = 16, ScrollThumb = 45;
+constexpr double DigitWidth = 3.4; // of the page's font, by size
 
 // Mode's values (FFNx, enum ff7_game_modes)
 constexpr u16 ModeBattle = 2;
@@ -206,32 +210,39 @@ std::vector<int> Numbers(std::string_view s) {
     return out;
 }
 
-// "u_v_w_h_palette": a piece of the battle's four sheets, which lie 2 x 2, in one of their 16 palettes of 16 colours; colour 0 is clear.
-// It goes to the top left of an IconW x IconH picture, so that every icon can share a widget's size.
-constexpr u32 IconW = 96, IconH = 32;
+// "u_v_w_h_palette_zoom": a piece of the battle's four sheets, which lie 2 x 2, in one of their 16 palettes of 16 colours; colour 0 is clear.
+// It goes, zoom/100 times as large, to the top left of an IconW x IconH picture, so that every icon can share a widget's size.
+constexpr u32 IconW = 180, IconH = 120;
 bool Icon(const EdenDsmodHostApi& h, std::string_view key, std::vector<u8>& out) {
     const auto n = Numbers(key);
-    if (n.size() != 5 || n[0] < 0 || n[1] < 0 || n[2] < 1 || n[3] < 1 || n[4] < 0 || n[4] > 15)
+    if (n.size() != 6 || n[0] < 0 || n[1] < 0 || n[2] < 1 || n[3] < 1 || n[4] < 0 || n[4] > 15 || n[5] < 50 || n[5] > 800)
         return false;
     out.assign(std::size_t(IconW) * IconH * 4, 0);
     static constexpr const char* Sheets[] = {"btl_win_a_h.tex", "btl_win_b_h.tex", "btl_win_c_h.tex", "btl_win_d_h.tex"};
     std::vector<u8> sheet[4];
-    for (u32 y = 0; y < std::min<u32>(IconH, u32(n[3])); ++y)
-        for (u32 x = 0; x < std::min<u32>(IconW, u32(n[2])); ++x) {
-            const u32 u = u32(n[0]) + x, v = u32(n[1]) + y;
-            if (u > 511 || v > 511)
-                continue;
-            const u32 at = (u >> 8) + 2 * (v >> 8);
-            auto& t = sheet[at];
-            if (t.empty())
-                t = LgpFile(h, Sheets[at]);
-            if (t.size() < TexHeader + 1024 + 65536 || dsmod_sdk::Le32(t.data() + 60) != 256 || dsmod_sdk::Le32(t.data() + 64) != 256)
-                return false;
-            const u32 c = t[TexHeader + 1024 + (v & 255) * 256 + (u & 255)] & 15;
-            const u8* p = t.data() + TexHeader + (u32(n[4]) * 16 + c) * 4;
+    constexpr u32 Fine = 4; // samples a pixel each way, for even edges at any zoom
+    for (u32 y = 0; y < IconH && y * 100 < u32(n[3] * n[5]); ++y)
+        for (u32 x = 0; x < IconW && x * 100 < u32(n[2] * n[5]); ++x) {
+            u32 sum[3]{}, hits = 0;
+            for (u32 s = 0; s < Fine * Fine; ++s) {
+                const u32 dx = (x * Fine + s % Fine) * 100 / (Fine * u32(n[5])), dy = (y * Fine + s / Fine) * 100 / (Fine * u32(n[5]));
+                const u32 u = u32(n[0]) + dx, v = u32(n[1]) + dy;
+                if (dx >= u32(n[2]) || dy >= u32(n[3]) || u > 511 || v > 511)
+                    continue;
+                const u32 at = (u >> 8) + 2 * (v >> 8);
+                auto& t = sheet[at];
+                if (t.empty())
+                    t = LgpFile(h, Sheets[at]);
+                if (t.size() < TexHeader + 1024 + 65536 || dsmod_sdk::Le32(t.data() + 60) != 256 || dsmod_sdk::Le32(t.data() + 64) != 256)
+                    return false;
+                const u32 c = t[TexHeader + 1024 + (v & 255) * 256 + (u & 255)] & 15;
+                const u8* p = t.data() + TexHeader + (u32(n[4]) * 16 + c) * 4;
+                if (c)
+                    sum[0] += p[2], sum[1] += p[1], sum[2] += p[0], ++hits;
+            }
             u8* o = out.data() + (std::size_t(y) * IconW + x) * 4;
-            if (c)
-                o[0] = p[2], o[1] = p[1], o[2] = p[0], o[3] = 255;
+            if (hits)
+                o[0] = u8(sum[0] / hits), o[1] = u8(sum[1] / hits), o[2] = u8(sum[2] / hits), o[3] = u8(255 * hits / (Fine * Fine));
         }
     return true;
 }
@@ -241,11 +252,11 @@ bool Boxes(std::string_view key, std::vector<u8>& out, u32& w, u32& h) {
     const auto n = Numbers(key);
     if (n.empty() || n.size() % 4)
         return false;
-    w = u32(640 * MenuScale);
-    h = u32(MenuHeight * MenuScale);
+    w = MenuW;
+    h = MenuH;
     out.assign(std::size_t(w) * h * 4, 0);
     for (std::size_t i = 0; i < n.size(); i += 4) {
-        const int x0 = int(n[i] * MenuScale), y0 = int(n[i + 1] * MenuScale), bw = int(n[i + 2] * MenuScale), bh = int(n[i + 3] * MenuScale);
+        const int x0 = n[i], y0 = n[i + 1], bw = n[i + 2], bh = n[i + 3];
         for (int y = std::max(0, -y0); y < bh && y0 + y < int(h); ++y)
             for (int x = std::max(0, -x0); x < bw && x0 + x < int(w); ++x) {
                 const int edge = std::min({x, y, bw - 1 - x, bh - 1 - y});
@@ -327,10 +338,11 @@ struct Member {
 // The battle menus of one frame, on the page
 struct Menu {
     struct Text { int x = 0, y = 0, colour = 0; std::string text; };
+    int size = SizeLeast;
     struct Icon { int x = 0, y = 0; std::string key; };
     std::vector<Text> texts;
     std::vector<Icon> icons;
-    std::string boxes;
+    std::string boxes, hand_key;
     bool hand = false, scroll = false;
     int hand_x = 0, hand_y = 0, scroll_x = 0, scroll_y = 0;
 };
@@ -350,6 +362,7 @@ public:
         mailbox_.store_u32(mailbox_.userdata, 0, hide ? PanelHidden : 0);
     }
     void Sample(const EdenDsmodHostApi& h) {
+        samples_ += samples_ < 3;
         u16 mode = 0;
         const bool playing = Peek(h, Mode, &mode, 2) && Playing(mode);
         Member party[3];
@@ -450,6 +463,10 @@ private:
         for (u32 w = 1; w < sizeof(open); ++w) {
             if (!open[w] || !(menus >> w & 1))
                 continue;
+            if (open[w] == 1) // opening: it grows for a few frames, and what was there stays until it has its size
+                return !menu_.boxes.empty();
+            if (open[w] != 2) // closing
+                continue;
             u8 r[0x12 + 4 * 8];
             if (!Peek(h, dsmod_sdk::Le32(pointer) + w * WindowSize, r, sizeof(r)))
                 return false;
@@ -464,14 +481,33 @@ private:
         }
         if (all.empty())
             return false;
-        int top = 480, bottom = 0;
+        std::string shape;
         for (const Box& b : all)
+            shape += std::to_string(b.x) + ' ' + std::to_string(b.y) + ' ' + std::to_string(b.w) + ' ' + std::to_string(b.h) + ' ';
+        if (shape != shape_) { // read while it changed? The next sample tells
+            shape_ = std::move(shape);
+            return !menu_.boxes.empty();
+        }
+        // What is open fills the page's place for it: the boxes and the gaps between things stretch each way as they need, letters and
+        // icons grow evenly.
+        int left = 640, right = 0, top = 480, bottom = 0;
+        for (const Box& b : all) {
+            left = std::min(left, std::max(0, b.x)), right = std::max(right, std::min(640, b.x + b.w));
             top = std::min(top, b.y), bottom = std::max(bottom, std::min(480, b.y + b.h));
+        }
         top = std::max(top, bottom - MenuHeight);
+        if (right - left < 8 || bottom - top < 8)
+            return false;
+        const double sx = double(MenuW) / (right - left), sy = double(MenuH) / (bottom - top);
 
         Menu m;
-        const auto px = [](int x) { return int(MenuX + x * MenuScale); };
-        const auto py = [&](int y) { return int(MenuY + (y - top) * MenuScale); };
+        m.size = std::clamp(int(std::min(sx, sy) / PerSize + 0.001), SizeLeast, SizeMost);
+        const double zoom = m.size * PerSize;
+        const auto px = [&](double x) { return int(MenuX + (x - left) * sx); };
+        const auto py = [&](double y) { return int(MenuY + (y - top) * sy); };
+        const auto line = [&](int y) { return int(py(y + LetterMiddle) - 2.5 * m.size); }; // the letters' top, 5 sizes tall
+        struct Spot { int x, y, page_x; };
+        std::vector<Spot> spots; // what the hand can point at
         const auto in = [](const std::vector<Box>& v, int x, int y) {
             return std::any_of(v.begin(), v.end(), [&](const Box& b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; });
         };
@@ -491,12 +527,12 @@ private:
             const auto a = [&](int n) { return dsmod_sdk::Le32(r + 8 + n * 4); };
             const u8* data = r + 24;
             if (r[0] == KindScroll) {
-                const int shown = s16_at(data), rows = s16_at(data + 2), first = s16_at(data + 4), sx = s16_at(data + 6), sy = s16_at(data + 8),
+                const int shown = s16_at(data), rows = s16_at(data + 2), first = s16_at(data + 4), bar_x = s16_at(data + 6), bar_y = s16_at(data + 8),
                           sh = s16_at(data + 12);
-                if (rows > shown && shown > 0 && sh > 24 && seen(w, sx, sy + 12)) {
+                if (rows > shown && shown > 0 && sh > 24 && seen(w, bar_x, bar_y + 12)) {
                     m.scroll = true;
-                    m.scroll_x = px(sx);
-                    m.scroll_y = py(sy + (sh - 24) * std::clamp(first, 0, rows - shown) / (rows - shown));
+                    m.scroll_x = px(bar_x);
+m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows - shown) / (rows - shown));
                 }
                 continue;
             }
@@ -504,25 +540,28 @@ private:
                 continue;
             if (r[0] == KindIcon && a(0) == 216 && a(1) == (4 | 8 << 16)) { // the stroke of "4 / 50": in the letters of the numbers
                 if (m.texts.size() < MenuTexts)
-                    m.texts.push_back({px(x) + 4, py(y - 3), 7, "/"});
+                    m.texts.push_back({px(x) + 4, line(y - 3), 7, "/"});
                 continue;
             }
             if (r[0] == KindIcon && a(0) == 16 << 16 && a(1) == (40 | 16 << 16)) { // "MP needed" is a picture whose colours not every game has
                 if (m.texts.size() < MenuTexts)
-                    m.texts.push_back({px(x), py(y - 2), 1, "MP needed"});
+                    m.texts.push_back({px(x), line(y), 1, "MP needed"});
                 continue;
             }
             if (r[0] == KindIcon) {
                 char key[48];
-                std::snprintf(key, sizeof(key), "module:icon/%u_%u_%u_%u_%u", (a(0) & 0xFFFF) * 2, (a(0) >> 16) * 2, (a(1) & 0xFFFF) * 2,
-                              (a(1) >> 16) * 2, a(2) & 15);
-                if (m.icons.size() < MenuIcons)
-                    m.icons.push_back({px(x), py(y), key});
+                std::snprintf(key, sizeof(key), "module:icon/%u_%u_%u_%u_%u_%d", (a(0) & 0xFFFF) * 2, (a(0) >> 16) * 2, (a(1) & 0xFFFF) * 2,
+                              (a(1) >> 16) * 2, a(2) & 15, int(zoom * 100));
+                const int half = int(a(1) >> 16); // of its height: the sheets are twice as fine as the screen
+                if (m.icons.size() < MenuIcons) {
+                    m.icons.push_back({px(x), int(py(y + half) - half * zoom), key});
+                    spots.push_back({x, y, px(x)});
+                }
                 continue;
             }
             // The game's digits are lower than its letters, and are drawn that much further down
             const int up = r[0] == KindNumber || r[0] == KindGlyph ? 3 : 0;
-            Menu::Text t{px(x), py(y - up), int(a(0) & 7), {}};
+            Menu::Text t{px(x), line(y - up), int(a(0) & 7), {}};
             switch (r[0]) {
             case KindText:
                 t.text = Text(data, 40);
@@ -540,7 +579,7 @@ private:
             }
             case KindNumber: { // to the right of its place, which has 14 for each of so many digits; the page's digits are DigitWidth
                 const std::string n = std::to_string(a(0));
-                t.x = px(x + 14 * std::max(int(a(1) & 15), int(n.size()))) - DigitWidth * int(n.size());
+                t.x = px(x + 14 * std::max(int(a(1) & 15), int(n.size()))) - int(DigitWidth * m.size * double(n.size()));
                 t.text = n;
                 t.colour = int(a(2) & 7);
                 break;
@@ -551,33 +590,38 @@ private:
             default:
                 break;
             }
-            if (!t.text.empty() && m.texts.size() < MenuTexts)
+            if (!t.text.empty() && m.texts.size() < MenuTexts) {
+                if (r[0] == KindText)
+                    spots.push_back({x, y, t.x});
                 m.texts.push_back(std::move(t));
+            }
         }
         if (dsmod_sdk::Le32(f.data() + 4)) {
+            // It points at the first thing to its right in the nearest line: right before it, in the middle of the letters. Its own place is
+            // for the game's letters and picture, which are not as large as these.
+            const int hx = s16_at(f.data() + 8), hy = s16_at(f.data() + 10);
+            const double grip = zoom * 0.7;
+            const Spot* to = nullptr;
+            for (const Spot& p : spots)
+                if (p.x > hx + 8 && std::abs(p.y - hy) <= 24 && (!to || std::abs(p.y - hy) < std::abs(to->y - hy)))
+                    to = &p;
+            const Spot* first = to;
+            for (const Spot& p : spots)
+                if (to && p.x > hx + 8 && std::abs(p.y - to->y) <= 8 && p.x < first->x)
+                    first = &p;
             m.hand = true;
-            m.hand_x = px(s16_at(f.data() + 8));
-            m.hand_y = py(s16_at(f.data() + 10)) + 8;
-            // It points at what is right of it, and must not cover it
-            const auto clear = [&, at = m.hand_x](int x, int y) {
-                if (std::abs(y - m.hand_y) < 24 && x > at && x < at + HandWidth)
-                    m.hand_x = std::min(m.hand_x, x - HandWidth);
-            };
-            for (const auto& t : m.texts)
-                clear(t.x, t.y);
-            for (const auto& i : m.icons)
-                clear(i.x, i.y);
+            m.hand_x = std::max(4, first ? int(first->page_x - 48 * grip - m.size) : px(hx));
+            m.hand_y = int((to ? py(to->y + LetterMiddle) : py(hy + 13)) - 13 * grip);
+            m.hand_key = "module:icon/448_16_48_26_1_" + std::to_string(int(grip * 100));
         }
-        // A window can grow while it opens: a picture is only asked for once its boxes hold still
         std::string key = "module:menu/";
         for (const Box& b : all) {
+            const int x0 = px(b.x) - MenuX, y0 = py(b.y) - MenuY, x1 = px(b.x + b.w) - MenuX, y1 = py(b.y + b.h) - MenuY;
             char one[48];
-            std::snprintf(one, sizeof(one), "%s%d_%d_%d_%d", key.back() == '/' ? "" : "_", b.x, b.y - top, b.w, b.h);
+            std::snprintf(one, sizeof(one), "%s%d_%d_%d_%d", key.back() == '/' ? "" : "_", x0, y0, x1 - x0, y1 - y0);
             key += one;
         }
-        still_ = key == boxes_seen_ ? still_ + 1 : 0;
-        boxes_seen_ = key;
-        m.boxes = still_ >= 2 ? key : menu_.boxes;
+        m.boxes = std::move(key);
         menu_ = std::move(m);
         return true;
     }
@@ -649,6 +693,8 @@ private:
 
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
+        // 0 the logo, 1 the party, 2 a battle. The page follows its changes, so the first samples say 0 even when a game is on already
+        num("view", !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : 1);
         num("loaded", loaded_);
         num("battle", loaded_ && battle_);
         if (!loaded_)
@@ -713,12 +759,14 @@ private:
         h.publish_text(h.userdata, "menu", menu_.boxes.c_str());
         for (std::size_t i = 0; i < menu_.texts.size(); ++i) {
             const auto& t = menu_.texts[i];
-            // The game's text colours: grey, blue, red, purple, green, cyan, yellow, white
-            static constexpr const char* Colours[] = {"grey", "cyan", "red", "red", "cyan", "cyan", "yellow", "white"};
-            num(key('t', i, Colours[t.colour]), 1);
+            // The game's text colours: grey, blue, red, purple, green, cyan, yellow, white. As a tag, the widgets being one a size
+            static constexpr const char* Colours[] = {"8088A0", "60E8F0", "FF6060", "FF6060", "60E8F0", "60E8F0", "FFE040", "FFFFFF"};
+            char size[4];
+            std::snprintf(size, sizeof(size), "z%d", menu_.size);
+            num(key('t', i, size), 1);
             num(key('t', i, "x"), t.x);
             num(key('t', i, "y"), t.y);
-            h.publish_text(h.userdata, key('t', i, "s"), t.text.c_str());
+            h.publish_text(h.userdata, key('t', i, "s"), (std::string("{c:#FF") + Colours[t.colour] + "}" + t.text + "{/c}").c_str());
         }
         for (std::size_t i = 0; i < menu_.icons.size(); ++i) {
             num(key('i', i, "on"), 1);
@@ -727,6 +775,7 @@ private:
             h.publish_text(h.userdata, key('i', i, "src"), menu_.icons[i].key.c_str());
         }
         num("hand", menu_.hand);
+        h.publish_text(h.userdata, "hand.src", menu_.hand_key.c_str());
         num("hand.x", menu_.hand_x);
         num("hand.y", menu_.hand_y);
         num("scroll", menu_.scroll);
@@ -736,8 +785,8 @@ private:
 
     bool loaded_ = false, battle_ = false;
     Menu menu_;
-    std::string boxes_seen_;
-    int still_ = 0;
+    std::string shape_;
+    int samples_ = 0;
     int missing_ = 0;
     Member party_[3];
     u32 gil_ = 0, seconds_ = 0;

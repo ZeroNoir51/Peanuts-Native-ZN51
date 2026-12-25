@@ -91,16 +91,17 @@ def fight(i):
 
 
 def menus():
-    """What the game writes down instead of drawing (guest/panel.c), at the places the module gives: MenuX, MenuY... there."""
-    out = [dict(type='image', rect=[20, 72, 1200, 292], src_bind='menu', need_bind='menu.on')]
-    at = lambda k: dict(rect=[0, 0, 0, 0], x_bind=k + '.x', y_bind=k + '.y')
+    """What the game writes down instead of drawing (guest/panel.c), at the places and in the size the module gives: MenuX, MenuY... there."""
+    out = [dict(type='image', rect=[20, 48, 1200, 316], src_bind='menu', need_bind='menu.on')]
+    at = lambda k, w=0, h=0: dict(rect=[0, 0, w, h], x_bind=k + '.x', y_bind=k + '.y')
     for i in range(40):
-        for name, color in (('grey', '#FF8088A0'), ('cyan', '#FF60E8F0'), ('red', '#FFFF6060'), ('yellow', LOW), ('white', TEXT)):
-            out.append(dict(type='label', bind_text=f't{i}.s', text_scale=5, color=color, need_bind=f't{i}.{name}', **at(f't{i}')))
+        for size in range(5, 11): # SizeLeast..SizeMost
+            out.append(dict(type='label', bind_text=f't{i}.s', text_scale=size, color=TEXT, color_markup=True, need_bind=f't{i}.z{size}',
+                            **at(f't{i}')))
     for i in range(16):
-        out.append(dict(type='image', src_bind=f'i{i}.src', src_hold=False, need_bind=f'i{i}.on', **{**at(f'i{i}'), 'rect': [0, 0, 180, 60]}))
-    out.append(dict(type='rect', bg='#FFB8C0D8', color='#FF585C68', frame=2, need_bind='scroll', **{**at('scroll'), 'rect': [0, 0, 14, 45]}))
-    out.append(dict(type='image', src='module:icon/448_16_48_26_1', need_bind='hand', **{**at('hand'), 'rect': [0, 0, 120, 40]}))
+        out.append(dict(type='image', src_bind=f'i{i}.src', src_hold=False, need_bind=f'i{i}.on', **at(f'i{i}', 180, 120)))
+    out.append(dict(type='rect', bg='#FFB8C0D8', color='#FF585C68', frame=2, need_bind='scroll', **at('scroll', 14, 45)))
+    out.append(dict(type='image', src_bind='hand.src', need_bind='hand', **at('hand', 180, 120)))
     return out
 
 
@@ -119,14 +120,11 @@ party = panel(20, 20, W - 40, 180, **field) + [
     dict(type='value', rect=[1185, 80, 0, 0], bind='gil', group=True, text_scale=7, color=TEXT, align='right', **field),
     label(50, 156, 'TIME', 3, DIM, **field),
     label(140, 156, bind_text='time', scale=3, **field),
-] + panel(20, 10, W - 40, 52, **battle) + [
-    label(45, 22, bind_text='place', scale=4, fit_text=True, text_min_scale=3, wrap_width=700, max_lines=1, **battle),
-    label(960, 22, 'GIL', 4, DIM, align='right', **battle),
-    dict(type='value', rect=[1185, 22, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
-]
-for i in range(3):
-    party += calm(i) + fight(i)
-party += menus()
+] + [w for i in range(3) for w in calm(i)]
+fighting = [
+    label(1040, 14, 'GIL', 4, DIM, align='right', **battle),
+    dict(type='value', rect=[1215, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
+] + [w for i in range(3) for w in fight(i)] + menus()
 gradient('hp.png', (0, 128, 255), (200, 200, 200))
 gradient('mp.png', (0, 255, 128), (200, 200, 200))
 
@@ -142,9 +140,10 @@ manifest = {
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
     'nav': False,
-    'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'party', 'title': 'party', 'widgets': party}],
-    'page_binds': [{'point': 'loaded', 'equals': 1, 'when_equal': {'page': 'party', 'transition': 'fade', 'duration_ms': 250},
-                    'when_not_equal': {'page': 'waiting', 'transition': 'fade', 'duration_ms': 250}}],
+    'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
+              {'id': 'battle', 'title': 'battle', 'widgets': fighting}],
+    'page_binds': [{'point': 'view', 'equals': i, 'when_equal': {'page': p, 'transition': 'fade', 'duration_ms': 450, 'easing': 'ease_in_out'}}
+                   for i, p in enumerate(('waiting', 'field', 'battle'))],
 }
 out = os.path.join(HERE, 'dualscreen', 'manifest.json')
 with open(out, 'w', encoding='utf-8') as f:

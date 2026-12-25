@@ -89,15 +89,18 @@ public final class CloudSaves {
 
     /** start: run after the sync whatever happened (beforeStart), or only refreshes (syncNow) */
     private static void sync(Activity a, String id, Runnable after, boolean starting) {
-        if (busy.containsKey(id)) { if (starting) after.run(); return; }
+        if (busy.containsKey(id) && !starting) return;   // a start waits for it instead: the work runs one job at a time, so its check comes right after
         java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();   // the game started (or the sync ended): set once
         Runnable finish = () -> { if (done.compareAndSet(false, true)) after.run(); };
         AlertDialog[] wait = {null};
         Sheet s = new Sheet(a).setTitle("Cloud save").setMessage("Checking the cloud save on " + CloudPrefs.host(a) + "…");
-        if (starting) s.setNegativeButton("Play without syncing", (d, w) -> finish.run());
+        boolean writing = starting && busy.containsKey(id);   // the page's sync may be writing the save right now: no playing over it
+        if (writing) s.setMessage("Finishing the cloud sync this page started…").setNegativeButton("Don't play", null);
+        else if (starting) s.setNegativeButton("Play without syncing", (d, w) -> finish.run());
         else s.setNegativeButton("Close", null);
         s.setCancelable(false);
-        wait[0] = s.show();
+        Runnable showWait = () -> { if (!done.get() && busy.containsKey(id) && !a.isFinishing()) wait[0] = s.show(); };
+        UI.postDelayed(showWait, starting ? WAIT_SHOWN_AFTER : 0);   // a start whose save is already in step goes straight in
         Context app = a.getApplicationContext();
         busy.put(id, "Checking");
         changed(id);
@@ -147,6 +150,7 @@ public final class CloudSaves {
             UI.post(() -> {
                 busy.remove(id);
                 changed(id);
+                UI.removeCallbacks(showWait);
                 if (wait[0] != null && wait[0].isShowing()) try { wait[0].dismiss(); } catch (RuntimeException ignored) { }
                 if (done.get()) return;   // the player played without waiting
                 if (good && p != null && p.action == CloudSync.Action.CONFLICT) { conflict(a, id, p, f, finish, starting); return; }
@@ -282,15 +286,63 @@ public final class CloudSaves {
                 final String local = h;
                 UI.post(() -> paint(t, id, local));
                 if (System.currentTimeMillis() - CloudPrefs.cloudRead(app, id) < PEEK_EVERY) return;
-                try (SftpRemote r = open(app)) { CloudPrefs.cloud(app, id, CloudSync.cloud(r, id)); }
-                catch (IOException | RuntimeException ignored) { return; }   // no network now: the line keeps what was read last
-                UI.post(() -> { if (t.isAttachedToWindow()) paint(t, id, local); });
+                quiet(app, id);   // its end repaints the line (changed), with the save as it is now
             });
         }
         return t;
     }
 
-    /** How often a game's page reads state.tsv on the server for "last played on" (once per opening at most) */
+    /** A start's "Checking…" sheet waits this long: a check that finds nothing to do is over before it shows */
+    static final long WAIT_SHOWN_AFTER = 700;
+
+    /**
+     * The game's page opened: the same check as before a start, without asking anything (on the worker thread). Only one side changed: copied to the
+     * other (a download backs this device's save up first, as always). Both changed: marked, and asked at the tap on the status line or at Play. A game
+     * running, or no network: nothing is done, and the start checks again anyway.
+     */
+    static void quiet(Context app, String id) {
+        if (busy.containsKey(id) || CloudPrefs.conflict(app, id)) return;
+        CloudSaveStore.Files f = CloudSaveFind.of(app, id);
+        if (f == null || f.inUse()) return;
+        busy.put(id, "Checking");
+        changed(id);
+        try (SftpRemote r = open(app)) {
+            Local l = new Local(f, app);
+            CloudSync.Plan p = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
+            CloudPrefs.cloud(app, id, p.cloud);
+            switch (p.action) {
+                case NOTHING:
+                    if (p.local != null) CloudPrefs.synced(app, id, p.local, "same");
+                    break;
+                case FIRST_UPLOAD:
+                case UPLOAD: {
+                    busy.put(id, "Uploading"); changed(id);
+                    CloudSync.State s = CloudSync.upload(r, id, l, p.cloud == null ? null : p.cloud.hash, device(app), version(), work(app, id));
+                    CloudPrefs.synced(app, id, s.hash, "up");
+                    CloudPrefs.cloud(app, id, s);
+                    CloudPrefs.pending(app, id, false);
+                    break;
+                }
+                case DOWNLOAD:
+                    busy.put(id, "Downloading"); changed(id);
+                    CloudSync.download(r, id, p.cloud, l, work(app, id));
+                    CloudPrefs.synced(app, id, p.cloud.hash, "down");
+                    break;
+                case CONFLICT:
+                    CloudPrefs.conflict(app, id, true);
+                    break;
+            }
+        } catch (SftpRemote.UnknownHost e) {
+            CloudPrefs.error(app, id, e.changed ? "the server's key changed: check it in Settings › Cloud saves" : "the server is not accepted yet");
+        } catch (IOException | RuntimeException e) {
+            CloudPrefs.error(app, id, short_(e));
+        } finally {
+            busy.remove(id);
+            changed(id);
+        }
+    }
+
+    /** How often a game's page syncs on its own (once per opening at most) */
     static final long PEEK_EVERY = 2 * 60_000L;
 
     /** "Last played on Thor · today 14:02": the device that uploaded the cloud's save, when it is not this one */

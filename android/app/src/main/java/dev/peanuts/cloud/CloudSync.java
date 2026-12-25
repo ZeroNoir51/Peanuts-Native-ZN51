@@ -20,7 +20,8 @@ import java.util.TimeZone;
 
 /**
  * A game's cloud save is a folder &lt;base&gt;/saves/&lt;title ID&gt;/ on the server holding {@link #STATE} (which save is the cloud's: its hash, its zip, when,
- * from which device, and the hash it was made from) and the zips of the last {@link #KEEP} saves, &lt;yyyyMMdd-HHmmss&gt;-&lt;hash&gt;.zip, never overwritten.
+ * from which device, and the hash it was made from), {@link #HISTORY} (one line per upload: zip, time, device, hashes) and the zips,
+ * &lt;yyyyMMdd-HHmmss&gt;-&lt;hash&gt;.zip (UTC), never overwritten. Which zips stay: {@link #keep}.
  * <p>
  * The device remembers the hash of the save it last synced (uploaded or downloaded). Which side changed since then decides ({@link #decide}): one side alone
  * changed, its save goes to the other; both changed, the player chooses (two saves played apart); nothing changed, nothing happens. File times are never
@@ -32,9 +33,12 @@ import java.util.TimeZone;
 public final class CloudSync {
     private CloudSync() {}
 
-    static final String STATE = "state.tsv", HEAD = "# peanuts zn51 cloud save 1";
-    /** Zips kept on the server: the current save and the ones before it */
-    static final int KEEP = 10;
+    static final String STATE = "state.tsv", HISTORY = "history.tsv", HEAD = "# peanuts zn51 cloud save 1", HISTORY_HEAD = "# peanuts zn51 cloud save history 1";
+    /** Zips kept on the server: the newest KEEP, then the newest of each of the last DAYS days, then the newest of each month (keep) */
+    static final int KEEP = 10, DAYS = 30;
+    /** What keep keeps, in words */
+    public static final String KEPT = "The server keeps the last " + KEEP + " saves, the newest of each day for " + DAYS + " days, and the newest of each month.";
+    static final String ZIP = "[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\\.zip";
 
     /** The server: paths are relative to the cloud folder's base (SftpRemote: the login's home, then the folder set in Settings) */
     public interface Remote {
@@ -85,7 +89,7 @@ public final class CloudSync {
             s.device = m.getOrDefault("device", ""); s.parent = m.getOrDefault("parent", ""); s.app = m.getOrDefault("app", "");
             try { s.time = Long.parseLong(m.getOrDefault("time", "0")); s.bytes = Long.parseLong(m.getOrDefault("bytes", "0")); }
             catch (NumberFormatException e) { throw new IOException("the cloud save's " + STATE + " is damaged"); }
-            if (!s.hash.matches("[0-9a-f]{64}") || !s.zipSha.matches("[0-9a-f]{64}") || !s.zip.matches("[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\\.zip"))
+            if (!s.hash.matches("[0-9a-f]{64}") || !s.zipSha.matches("[0-9a-f]{64}") || !s.zip.matches(ZIP))
                 throw new IOException("the cloud save's " + STATE + " is damaged");
             return s;
         }
@@ -158,6 +162,7 @@ public final class CloudSync {
             s.device = device; s.parent = nowHash == null ? "" : nowHash; s.app = app;
             r.write(d + "/" + s.zip, zip);
             r.write(d + "/" + STATE, s.bytes());
+            history(r, d, s);
             trim(r, d, s.zip);
             return s;
         } finally {
@@ -185,17 +190,109 @@ public final class CloudSync {
         Changed() { super("the cloud save changed meanwhile (another device uploaded): nothing was uploaded"); }
     }
 
-    /** Keeps the newest KEEP zips (by name: the stamp leads it), the current one always; the temporary files of a stopped write go too */
+    /** One line more in HISTORY (read, appended, written whole: one writer at a time is the rule here, as for STATE); a damaged history starts again */
+    static void history(Remote r, String d, State s) throws IOException {
+        byte[] old = r.read(d + "/" + HISTORY);
+        StringBuilder b = new StringBuilder();
+        String prev = old == null ? "" : new String(old, StandardCharsets.UTF_8);
+        if (prev.startsWith(HISTORY_HEAD)) b.append(prev); else b.append(HISTORY_HEAD).append('\n');
+        if (b.charAt(b.length() - 1) != '\n') b.append('\n');
+        b.append(s.zip).append('\t').append(s.time).append('\t').append(s.device.replaceAll("[\\t\\n\\r]", " ")).append('\t').append(s.hash)
+                .append('\t').append(s.zipSha).append('\t').append(s.bytes).append('\n');
+        r.write(d + "/" + HISTORY, b.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A save the server still has: its zip, and what HISTORY says of it (device "" and hashes "" for a zip without a line, as before history.tsv) */
+    public static final class Version {
+        public final String zip, device, hash, zipSha;
+        public final long time, bytes;
+
+        Version(String zip, long time, String device, String hash, String zipSha, long bytes) {
+            this.zip = zip; this.time = time; this.device = device; this.hash = hash; this.zipSha = zipSha; this.bytes = bytes;
+        }
+    }
+
+    /** The game's saves on the server, newest first */
+    public static List<Version> versions(Remote r, String titleId) throws IOException {
+        String d = dir(titleId);
+        Map<String, String[]> lines = new LinkedHashMap<>();
+        byte[] h = r.read(d + "/" + HISTORY);
+        if (h != null) for (String l : new String(h, StandardCharsets.UTF_8).split("\n")) {
+            String[] f = l.split("\t", -1);
+            if (f.length >= 6 && f[0].matches(ZIP)) lines.put(f[0], f);
+        }
+        List<String> zips = new ArrayList<>();
+        for (String n : r.list(d)) if (n.matches(ZIP)) zips.add(n);
+        Collections.sort(zips, Collections.reverseOrder());
+        List<Version> out = new ArrayList<>();
+        for (String z : zips) {
+            String[] f = lines.get(z);
+            long t = stampTime(z);
+            if (f == null) { out.add(new Version(z, t, "", "", "", 0)); continue; }
+            long time, bytes;
+            try { time = Long.parseLong(f[1]); bytes = Long.parseLong(f[5]); } catch (NumberFormatException e) { time = t; bytes = 0; }
+            out.add(new Version(z, time, f[2], f[3].matches("[0-9a-f]{64}") ? f[3] : "", f[4].matches("[0-9a-f]{64}") ? f[4] : "", bytes));
+        }
+        out.sort((x, y) -> x.time != y.time ? Long.compare(y.time, x.time) : y.zip.compareTo(x.zip));   // HISTORY's milliseconds: two uploads in one second keep their order
+        return out;
+    }
+
+    /**
+     * An older save becomes this device's and the cloud's: its zip fetched (checked against its SHA-256 when HISTORY has it), restored here (this device's save
+     * backed up first), then uploaded as the cloud's newest, so both sides hold it and the save it replaced stays in the history. expected: the cloud's hash
+     * now (an upload in between refuses, as upload does)
+     */
+    public static State restoreVersion(Remote r, String titleId, Version v, Local l, String expected, String device, String app, File work) throws IOException {
+        if (!work.isDirectory() && !work.mkdirs()) throw new IOException("cannot make " + work);
+        File zip = new File(work, "old.zip");
+        try {
+            r.get(dir(titleId) + "/" + v.zip, zip);
+            if (!v.zipSha.isEmpty() && !v.zipSha.equals(sha256(zip))) throw new IOException("that save's zip does not match its SHA-256: nothing was restored");
+            l.restore(zip);
+            if (!v.hash.isEmpty() && !v.hash.equals(l.hash())) throw new IOException("the restored save does not match that version's hash");
+        } finally {
+            if (zip.exists() && !zip.delete()) zip.deleteOnExit();
+        }
+        return upload(r, titleId, l, expected, device, app, work);
+    }
+
+    /**
+     * Which zips stay, by their UTC stamps: the newest KEEP; the newest of each of the last DAYS days (counted from the newest zip, so a device whose clock
+     * is wrong cannot empty the history); the newest of each month, for good; and the current one always. A save broken and uploaded many times in an
+     * afternoon so pushes out only the newest KEEP: yesterday's and last month's stay.
+     */
+    static java.util.Set<String> keep(List<String> zips, String current) {
+        List<String> z = new ArrayList<>(zips);
+        Collections.sort(z, Collections.reverseOrder());
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        if (current != null) keep.add(current);
+        for (int i = 0; i < z.size() && i < KEEP; i++) keep.add(z.get(i));
+        if (z.isEmpty()) return keep;
+        long newest = stampTime(z.get(0));
+        java.util.Set<String> days = new java.util.HashSet<>(), months = new java.util.HashSet<>();
+        for (String n : z) {   // newest first: the first of each day and month is its newest
+            String day = n.substring(0, 8), month = n.substring(0, 6);
+            if (newest - stampTime(n) <= DAYS * 86_400_000L && days.add(day)) keep.add(n);
+            if (months.add(month)) keep.add(n);
+        }
+        return keep;
+    }
+
+    /** Deletes the zips keep does not keep (a temporary file of a write that stopped stays: another device may be writing it now) */
     static void trim(Remote r, String d, String current) throws IOException {
         List<String> zips = new ArrayList<>();
-        for (String n : r.list(d)) {
-            if (n.matches("[0-9]{8}-[0-9]{6}-[0-9a-f]{12}\\.zip")) zips.add(n);
-        }
-        Collections.sort(zips, Collections.reverseOrder());
-        int kept = 0;
-        for (String n : zips) {
-            if (n.equals(current) || kept < KEEP - 1) { if (!n.equals(current)) kept++; continue; }
-            r.delete(d + "/" + n);
+        for (String n : r.list(d)) if (n.matches(ZIP)) zips.add(n);
+        java.util.Set<String> k = keep(zips, current);
+        for (String n : zips) if (!k.contains(n)) r.delete(d + "/" + n);
+    }
+
+    static long stampTime(String zip) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT);
+            f.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return f.parse(zip.substring(0, 15)).getTime();
+        } catch (Exception e) {
+            return 0;
         }
     }
 

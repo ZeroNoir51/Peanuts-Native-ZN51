@@ -1,0 +1,10 @@
+[Unit]
+Description=Espejo diario de los cloud saves de Peanuts zn51
+
+[Timer]
+OnCalendar=*-*-* 03:17
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

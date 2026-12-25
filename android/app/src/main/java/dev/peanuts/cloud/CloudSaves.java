@@ -20,6 +20,7 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -108,6 +109,7 @@ public final class CloudSaves {
                 if (f == null) throw new IOException("this game has no card in the library");
                 Local l = new Local(f, app);
                 plan = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
+                CloudPrefs.cloud(app, id, plan.cloud);
                 switch (plan.action) {
                     case NOTHING:
                         if (plan.local != null) CloudPrefs.synced(app, id, plan.local, "same");
@@ -118,6 +120,7 @@ public final class CloudSaves {
                         busy.put(id, "Uploading"); changed(id);
                         CloudSync.State up = CloudSync.upload(r, id, l, plan.cloud == null ? null : plan.cloud.hash, device(app), version(), work(app, id));
                         CloudPrefs.synced(app, id, up.hash, "up");
+                        CloudPrefs.cloud(app, id, up);
                         msg = "Cloud save updated with this device's save.";
                         break;
                     case DOWNLOAD:
@@ -183,6 +186,7 @@ public final class CloudSaves {
                 if (keepHere) {
                     CloudSync.State up = CloudSync.upload(r, id, l, p.cloud.hash, device(app), version(), work(app, id));
                     CloudPrefs.synced(app, id, up.hash, "up");
+                    CloudPrefs.cloud(app, id, up);
                 } else {
                     CloudSync.download(r, id, p.cloud, l, work(app, id));
                     CloudPrefs.synced(app, id, p.cloud.hash, "down");
@@ -236,10 +240,12 @@ public final class CloudSaves {
             if (h == null || h.equals(last)) { CloudPrefs.pending(app, id, false); CloudPrefs.error(app, id, null); return; }
             try (SftpRemote r = open(app)) {
                 CloudSync.State c = CloudSync.cloud(r, id);
+                CloudPrefs.cloud(app, id, c);
                 if (c != null && c.hash.equals(h)) CloudPrefs.synced(app, id, h, "same");
                 else if (c == null || c.hash.equals(last)) {
                     CloudSync.State up = CloudSync.upload(r, id, new Local(f, app), c == null ? null : c.hash, device(app), version(), work(app, id));
                     CloudPrefs.synced(app, id, up.hash, "up");
+                    CloudPrefs.cloud(app, id, up);
                 } else {
                     CloudPrefs.conflict(app, id, true);   // another device uploaded since: asked at the next start, or with Sync now
                     return;
@@ -268,16 +274,41 @@ public final class CloudSaves {
         t.setOnClickListener(v -> details(a, id));
         lines.put(t, id);
         paint(t, id, null);
-        if (CloudPrefs.ready(a) && !busy.containsKey(id)) {   // whether this device's save changed since the last sync: read off the main thread
+        if (CloudPrefs.ready(a) && !busy.containsKey(id)) {   // whether this device's save changed since the last sync, and who played last: off the main thread
             Context app = a.getApplicationContext();
             WORK.execute(() -> {
                 String h = null;
                 try { CloudSaveStore.Files f = CloudSaveFind.of(app, id); h = f == null ? null : f.hash(); } catch (IOException | RuntimeException ignored) { }
                 final String local = h;
                 UI.post(() -> paint(t, id, local));
+                if (System.currentTimeMillis() - CloudPrefs.cloudRead(app, id) < PEEK_EVERY) return;
+                try (SftpRemote r = open(app)) { CloudPrefs.cloud(app, id, CloudSync.cloud(r, id)); }
+                catch (IOException | RuntimeException ignored) { return; }   // no network now: the line keeps what was read last
+                UI.post(() -> { if (t.isAttachedToWindow()) paint(t, id, local); });
             });
         }
         return t;
+    }
+
+    /** How often a game's page reads state.tsv on the server for "last played on" (once per opening at most) */
+    static final long PEEK_EVERY = 2 * 60_000L;
+
+    /** "Last played on Thor · today 14:02": the device that uploaded the cloud's save, when it is not this one */
+    static String lastOn(Context c, String id) {
+        String d = CloudPrefs.cloudDevice(c, id);
+        long t = CloudPrefs.cloudTime(c, id);
+        if (d.isEmpty() || t == 0 || d.equals(device(c))) return null;
+        return "Last played on " + d + " · " + ago(t);
+    }
+
+    /** "2 h ago", "5 min ago", "yesterday 21:40", or the date */
+    static String ago(long t) {
+        long d = System.currentTimeMillis() - t;
+        if (d < 0) return when(t);
+        if (d < 60_000) return "just now";
+        if (d < 3_600_000) return (d / 60_000) + " min ago";
+        if (d < 12 * 3_600_000L) return (d / 3_600_000) + " h ago";
+        return when(t);
     }
 
     /** local: this device's save hash when it was just read, else null */
@@ -296,6 +327,8 @@ public final class CloudSaves {
         else if (changedHere) text = "☁ Not synced: changed on this device. Tap to sync";
         else if (last == null) text = err != null ? "☁ Not synced: " + err : "☁ Not synced yet: syncs at the next start";
         else { text = "☁ Synced · " + when(CloudPrefs.lastTime(c, id)); good = true; }
+        String on = CloudPrefs.ready(c) ? lastOn(c, id) : null;
+        if (on != null) text += "\n" + on;
         t.setText(text);
         t.setTextColor(PUi.col(c, good ? R.color.bn_leaf : CloudPrefs.on(c) ? R.color.bn_danger : R.color.bn_text_2));
         t.setContentDescription(text.replace("☁ ", ""));
@@ -318,11 +351,179 @@ public final class CloudSaves {
         String err = CloudPrefs.error(a, id);
         if (err != null) s.append("Last problem: ").append(err).append('\n');
         if (CloudPrefs.pending(a, id)) s.append("Played since: uploads once the game has closed.\n");
-        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. The server keeps the last ").append(CloudSync.KEEP).append(" saves.");
+        String on = lastOn(a, id);
+        if (on != null) s.append(on).append('\n');
+        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. ").append(CloudSync.KEPT);
         new Sheet(a).setTitle("Cloud save · " + CloudSaveFind.name(a, id)).setMessage(s)
                 .setPositiveButton("Sync now", (d, w) -> syncNow(a, id))
-                .setNeutralButton("Settings", (d, w) -> CloudSettings.open(a))
+                .setNeutralButton("Older saves", (d, w) -> versions(a, id))
                 .setNegativeButton("Close", null).show();
+    }
+
+    // ---- older saves
+
+    /** The saves the server keeps for the game, newest first, with when and which device; one tapped is restored here and becomes the cloud's newest */
+    static void versions(Activity a, String id) {
+        Context app = a.getApplicationContext();
+        AlertDialog wait = new Sheet(a).setTitle("Older saves").setMessage("Reading the server's saves…").setCancelable(true).show();
+        WORK.execute(() -> {
+            List<CloudSync.Version> vs = null; CloudSync.State cur = null; String err = null;
+            try (SftpRemote r = open(app)) { cur = CloudSync.cloud(r, id); vs = CloudSync.versions(r, id); CloudPrefs.cloud(app, id, cur); }
+            catch (IOException | RuntimeException e) { err = short_(e); }
+            final List<CloudSync.Version> list = vs; final CloudSync.State now = cur; final String why = err;
+            UI.post(() -> {
+                if (!wait.isShowing()) return;   // closed meanwhile
+                try { wait.dismiss(); } catch (RuntimeException ignored) { }
+                if (a.isFinishing()) return;
+                if (why != null) { Popups.warning(a, "Could not read the older saves: " + why, "cloud"); return; }
+                if (list.isEmpty()) { new Sheet(a).setTitle("Older saves").setMessage("The server has no save of this game yet.").setPositiveButton("OK", null).show(); return; }
+                String here = CloudPrefs.last(app, id);
+                CharSequence[] rows = new CharSequence[list.size()];
+                for (int i = 0; i < rows.length; i++) {
+                    CloudSync.Version v = list.get(i);
+                    StringBuilder s = new StringBuilder(when(v.time)).append(" · ").append(v.device.isEmpty() ? "unknown device" : v.device);
+                    if (now != null && v.zip.equals(now.zip)) s.append(" · the cloud's now");
+                    else if (!v.hash.isEmpty() && v.hash.equals(here)) s.append(" · this device's");
+                    if (v.bytes > 0) s.append(" · ").append(Math.max(1, v.bytes / 1024)).append(" KB");
+                    rows[i] = s;
+                }
+                new Sheet(a).setTitle("Older saves · " + CloudSaveFind.name(a, id))
+                        .setItems(rows, (d, i) -> restoreAsk(a, id, list.get(i), now))
+                        .setNegativeButton("Close", null).show();
+            });
+        });
+    }
+
+    private static void restoreAsk(Activity a, String id, CloudSync.Version v, CloudSync.State now) {
+        if (now != null && v.zip.equals(now.zip) && v.hash.equals(CloudPrefs.last(a, id))) {
+            Popups.success(a, "That is already the save on this device and in the cloud.", "cloud");
+            return;
+        }
+        new Sheet(a).setTitle("Restore this save?")
+                .setMessage("The save from " + when(v.time) + (v.device.isEmpty() ? "" : " (" + v.device + ")") + " comes back on this device and becomes the cloud's newest, "
+                        + "so your other devices get it at their next start.\n\nThis device's save now is backed up first (Saves › Restore saves), and the cloud's now stays in this list.")
+                .setPositiveButton("Restore", (d, w) -> restore(a, id, v, now))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private static void restore(Activity a, String id, CloudSync.Version v, CloudSync.State now) {
+        Context app = a.getApplicationContext();
+        CloudSaveStore.Files f = CloudSaveFind.of(app, id);
+        if (f == null) { Popups.warning(a, "This game has no card in the library.", "cloud"); return; }
+        if (f.inUse()) { Popups.warning(a, "Close the game first: its save is in use.", "cloud"); return; }
+        AlertDialog wait = new Sheet(a).setTitle("Older saves").setMessage("Restoring the save from " + when(v.time) + "…").setCancelable(false).show();
+        busy.put(id, "Restoring");
+        changed(id);
+        WORK.execute(() -> {
+            String err = null;
+            try (SftpRemote r = open(app)) {
+                CloudSync.State up = CloudSync.restoreVersion(r, id, v, new Local(f, app), now == null ? null : now.hash, device(app), version(), work(app, id));
+                CloudPrefs.synced(app, id, up.hash, "down");
+                CloudPrefs.cloud(app, id, up);
+                CloudPrefs.pending(app, id, false);
+            } catch (IOException | RuntimeException e) {
+                err = short_(e);
+            }
+            final String why = err;
+            UI.post(() -> {
+                busy.remove(id);
+                changed(id);
+                try { wait.dismiss(); } catch (RuntimeException ignored) { }
+                if (a.isFinishing()) return;
+                if (why == null) Popups.success(a, "The save from " + when(v.time) + " is back, here and in the cloud.", "cloud");
+                else new Sheet(a).setTitle("Save not restored").setMessage(why).setPositiveButton("OK", null).show();
+            });
+        });
+    }
+
+    // ---- Home
+
+    /** Home's mark for a game whose cloud save is not synced (CloudPrefs.attention): a red dot top left of the cover, the build marks keep the right */
+    public static View dot(Context c, int markDp) {
+        View d = new View(c);
+        int s = PUi.dp(c, Math.max(10, markDp * 0.55f));
+        d.setBackground(PUi.round(PUi.col(c, R.color.bn_danger), s / 2f, PUi.col(c, R.color.bn_bg), PUi.dp(c, 2)));
+        d.setContentDescription("Cloud save not synced");
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(s, s, android.view.Gravity.TOP | android.view.Gravity.START);
+        int m = PUi.dp(c, Math.max(6, Math.round(markDp / 3f)));
+        lp.setMargins(m, m, 0, 0);
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    // ---- every game
+
+    /** One line per game card: its state, as on its page (cached: no server read) */
+    static String summaryLine(Context c, String id) {
+        TextView probe = new TextView(c);
+        paint(probe, id, null);
+        return CloudSaveFind.name(c, id) + "\n" + probe.getText();
+    }
+
+    /** Settings › Cloud saves › All games: every game's state, and Sync all */
+    static void summary(Activity a) {
+        if (!CloudPrefs.ready(a)) { Popups.warning(a, "Set up the server and Test it first.", "cloud"); return; }
+        List<String> ids = CloudSaveFind.ids(a);
+        if (ids.isEmpty()) { Popups.warning(a, "No game in the library yet.", "cloud"); return; }
+        CharSequence[] rows = new CharSequence[ids.size()];
+        for (int i = 0; i < rows.length; i++) rows[i] = summaryLine(a, ids.get(i));
+        new Sheet(a).setTitle("Cloud saves · all games")
+                .setItems(rows, (d, i) -> details(a, ids.get(i)))
+                .setPositiveButton("Sync all", (d, w) -> syncAll(a, ids))
+                .setNegativeButton("Close", null).show();
+    }
+
+    /**
+     * Each game in turn, without asking: an upload or a download when only one side changed; a game where both changed is marked to choose (its page and
+     * Home's dot say so); a game running now is left for after it closes
+     */
+    static void syncAll(Activity a, List<String> ids) {
+        Context app = a.getApplicationContext();
+        AlertDialog wait = new Sheet(a).setTitle("Sync all").setMessage("Syncing " + ids.size() + " games…").setCancelable(false).show();
+        WORK.execute(() -> {
+            int up = 0, down = 0, same = 0, choose = 0, skipped = 0;
+            String err = null;
+            try (SftpRemote r = open(app)) {
+                for (String id : ids) {
+                    CloudSaveStore.Files f = CloudSaveFind.of(app, id);
+                    if (f == null || busy.containsKey(id) || f.inUse()) { skipped++; continue; }
+                    busy.put(id, "Checking");
+                    changed(id);
+                    try {
+                        Local l = new Local(f, app);
+                        CloudSync.Plan p = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
+                        CloudPrefs.cloud(app, id, p.cloud);
+                        switch (p.action) {
+                            case NOTHING: if (p.local != null) CloudPrefs.synced(app, id, p.local, "same"); same++; break;
+                            case FIRST_UPLOAD: case UPLOAD: {
+                                CloudSync.State s = CloudSync.upload(r, id, l, p.cloud == null ? null : p.cloud.hash, device(app), version(), work(app, id));
+                                CloudPrefs.synced(app, id, s.hash, "up"); CloudPrefs.cloud(app, id, s); CloudPrefs.pending(app, id, false); up++; break;
+                            }
+                            case DOWNLOAD: CloudSync.download(r, id, p.cloud, l, work(app, id)); CloudPrefs.synced(app, id, p.cloud.hash, "down"); down++; break;
+                            case CONFLICT: CloudPrefs.conflict(app, id, true); choose++; break;
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        CloudPrefs.error(app, id, short_(e)); skipped++;
+                    } finally {
+                        busy.remove(id);
+                        changed(id);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                err = short_(e);
+            }
+            final String why = err;
+            final boolean warn = choose > 0 || skipped > 0;
+            final String done = up + " uploaded, " + down + " downloaded, " + same + " already the same" + (choose > 0 ? ", " + choose + " to choose (both changed)" : "")
+                    + (skipped > 0 ? ", " + skipped + " not synced" : "") + ".";
+            UI.post(() -> {
+                try { wait.dismiss(); } catch (RuntimeException ignored) { }
+                if (a.isFinishing()) return;
+                if (why != null) Popups.warning(a, "Not synced: " + why, "cloud");
+                else if (warn) Popups.warning(a, done, "cloud");
+                else Popups.success(a, done, "cloud");
+            });
+        });
     }
 
     // ---- shared

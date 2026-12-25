@@ -75,6 +75,25 @@ public final class CloudPrefs {
                 .remove(k(id, "error")).remove(k(id, "conflict")).apply();
     }
 
+    /** What the server said last of the game's cloud save (state.tsv): which device uploaded it and when; "" and 0 when it was not read yet */
+    public static String cloudDevice(Context c, String id) { return of(c).getString(k(id, "cloud_device"), ""); }
+    public static long cloudTime(Context c, String id) { return of(c).getLong(k(id, "cloud_time"), 0); }
+    public static long cloudRead(Context c, String id) { return of(c).getLong(k(id, "cloud_read"), 0); }
+
+    static void cloud(Context c, String id, CloudSync.State s) {
+        SharedPreferences.Editor e = of(c).edit().putLong(k(id, "cloud_read"), System.currentTimeMillis());
+        if (s == null) e.remove(k(id, "cloud_device")).remove(k(id, "cloud_time"));
+        else e.putString(k(id, "cloud_device"), s.device).putLong(k(id, "cloud_time"), s.time);
+        e.apply();
+    }
+
+    /** Home's red dot: a game played and not uploaded yet, a conflict, or a login the server refused */
+    public static boolean attention(Context c, String id) {
+        if (!on(c)) return false;
+        if (refused(c)) return pending(c, id) || last(c, id) != null;
+        return conflict(c, id) || pending(c, id) && error(c, id) != null;
+    }
+
     public static String error(Context c, String id) { return of(c).getString(k(id, "error"), null); }
     static void error(Context c, String id, String why) { of(c).edit().putString(k(id, "error"), why).apply(); }
 

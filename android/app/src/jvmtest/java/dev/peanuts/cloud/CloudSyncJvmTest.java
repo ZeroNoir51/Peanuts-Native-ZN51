@@ -77,6 +77,7 @@ public final class CloudSyncJvmTest {
     public static void main(String[] args) throws Exception {
         File root = new File(args[0]);
         decide();
+        retention();
         identity();
         roundTrip(new Mem(), new File(root, "mem"));
         if (args.length >= 6 && args[1].equals("sftp")) sftp(root, args[2], Integer.parseInt(args[3]), args[4], new File(args[5]));
@@ -96,6 +97,33 @@ public final class CloudSyncJvmTest {
         check(CloudSync.decide(a, b, a) == CloudSync.Action.DOWNLOAD, "only the cloud changed");
         check(CloudSync.decide(b, c, a) == CloudSync.Action.CONFLICT, "both changed");
         check(CloudSync.decide(a, b, null) == CloudSync.Action.CONFLICT, "never synced here and they differ: asked");
+    }
+
+    static String z(long t, int k) { return CloudSync.stamp(t) + "-" + String.format("%012x", k) + ".zip"; }
+
+    /** Which zips stay: the newest KEEP, the newest of each of the last DAYS days, the newest of each month, the current one */
+    static void retention() {
+        long day = 86_400_000L, now = CloudSync.stampTime("20261225-180000-000000000000.zip");
+        // an afternoon of 25 uploads (a broken save uploaded again and again), yesterday's, and one from two months ago
+        List<String> zs = new ArrayList<>();
+        for (int i = 0; i < 25; i++) zs.add(z(now - i * 60_000L, i));
+        String yesterday = z(now - day, 100), october = z(now - 61 * day, 101);
+        zs.add(yesterday); zs.add(october);
+        java.util.Set<String> k = CloudSync.keep(zs, zs.get(0));
+        check(k.size() == CloudSync.KEEP + 2 && k.contains(yesterday) && k.contains(october), "an afternoon of uploads keeps yesterday's and October's: " + k.size());
+        for (int i = 0; i < 25; i++) check(k.contains(zs.get(i)) == (i < CloudSync.KEEP), "today: the newest " + CloudSync.KEEP + " only");
+        // one a day for 90 days: the last DAYS + 1 days, then one per older month
+        zs.clear();
+        for (int i = 0; i < 90; i++) zs.add(z(now - i * day, i));
+        k = CloudSync.keep(zs, zs.get(0));
+        for (int i = 0; i <= CloudSync.DAYS; i++) check(k.contains(zs.get(i)), "day " + i + " kept");
+        java.util.Set<String> months = new java.util.HashSet<>();
+        for (int i = CloudSync.DAYS + 1; i < 90; i++) if (k.contains(zs.get(i))) check(months.add(zs.get(i).substring(0, 6)), "one per month past " + CloudSync.DAYS + " days");
+        check(months.size() >= 2, "the older months each keep one");
+        // the current save stays even when it is old (a restore of an old one makes a new zip, but a clock set back could name one so)
+        String ancient = z(now - 400 * day, 7);
+        zs.add(ancient);
+        check(CloudSync.keep(zs, ancient).contains(ancient), "the current zip always stays");
     }
 
     static void identity() throws Exception {
@@ -161,17 +189,21 @@ public final class CloudSyncJvmTest {
         CloudSync.State s4 = CloudSync.upload(r, id, odin, p.cloud.hash, "Odin 3", "x", wo);
         check(CloudSync.cloud(r, id).hash.equals(s4.hash), "the Odin's save is the cloud's");
 
-        // history: the newest KEEP zips stay, the current one always (here an old name, as a clock set back would make it)
-        String d = "saves/" + id;
-        for (int i = 0; i < 14; i++) r.write(d + "/2026010" + (i % 9 + 1) + "-0000" + String.format("%02d", i) + "-0123456789ab.zip", new byte[] {1});
+        // the history: each upload with its device, newest first; an older one restored here and uploaded as the cloud's newest
+        List<CloudSync.Version> vs = CloudSync.versions(r, id);
+        check(vs.size() >= 4 && vs.get(0).zip.equals(CloudSync.cloud(r, id).zip) && vs.get(0).device.equals("Odin 3"), "versions: newest first, with its device");
+        CloudSync.Version kalm = null;
+        for (CloudSync.Version v : vs) if (v.hash.equals(s2.hash)) kalm = v;
+        check(kalm != null && kalm.device.equals("PC") && kalm.zipSha.matches("[0-9a-f]{64}"), "the PC's upload is in the history");
+        final CloudSync.Version old = kalm;
+        String now = CloudSync.cloud(r, id).hash;
+        fails("a restore decided on an old cloud state", io(() -> CloudSync.restoreVersion(r, id, old, odin, s1.hash, "Odin 3", "x", wo)));
+        CloudSync.State back = CloudSync.restoreVersion(r, id, old, odin, now, "Odin 3", "x", wo);
+        check(odin.text("save00.ff7").equals("kalm") && back.hash.equals(s2.hash) && CloudSync.cloud(r, id).hash.equals(s2.hash), "the old save is here and the cloud's newest");
+        boolean replacedKept = false;
+        for (CloudSync.Version v : CloudSync.versions(r, id)) if (v.hash.equals(now)) replacedKept = true;
+        check(replacedKept && CloudSync.versions(r, id).get(0).hash.equals(s2.hash), "the save it replaced stays in the history, the restored one newest");
         CloudSync.State cur = CloudSync.cloud(r, id);
-        String oldest = "20260101-000000-0123456789ab.zip";
-        CloudSync.trim(r, d, oldest);
-        int zips = 0;
-        boolean hasCur = false, hasOld = false;
-        for (String n : r.list(d)) { if (n.endsWith(".zip")) zips++; if (n.equals(cur.zip)) hasCur = true; if (n.equals(oldest)) hasOld = true; }
-        check(zips == CloudSync.KEEP && hasOld && hasCur, "history trimmed to " + CloudSync.KEEP + " with the current zip: " + zips);
-        CloudSync.trim(r, d, cur.zip);
 
         // a damaged zip on the server is refused and the save left as it was
         String keep = pc.text("save00.ff7");

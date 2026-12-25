@@ -1,0 +1,9 @@
+[Unit]
+Description=Espejo de los cloud saves de Peanuts zn51 (seedbox -> IBM -> Drive)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/zn51-mirror.sh
+Nice=10

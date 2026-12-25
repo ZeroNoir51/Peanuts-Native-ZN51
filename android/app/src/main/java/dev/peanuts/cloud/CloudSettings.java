@@ -55,8 +55,15 @@ public final class CloudSettings {
 
     public static void open(Activity a) {
         Sheet.Body box = new Sheet.Body(a);
-        box.note("Each game's save is checked against the server before it starts from this app, and uploaded after it closes. The server keeps the last "
-                + CloudSync.KEEP + " saves of each game in <folder>/saves/<title ID>.");
+        box.note("Each game's save is checked against the server before it starts from this app, and uploaded after it closes. Kept in <folder>/saves/<title ID>. "
+                + CloudSync.KEPT);
+        TextView all = PUi.small(a, "All games' cloud saves, and Sync all ›");
+        all.setTextColor(PUi.col(a, dev.nxnative.android.R.color.bn_text));
+        all.setFocusable(true);
+        all.setClickable(true);
+        all.setPadding(0, PUi.dp(a, 6), 0, PUi.dp(a, 6));
+        all.setOnClickListener(v -> CloudSaves.summary(a));
+        box.row(all);
         Switch on = new Switch(a);
         on.setText("Seedbox (SFTP)");
         on.setChecked(CloudPrefs.on(a));

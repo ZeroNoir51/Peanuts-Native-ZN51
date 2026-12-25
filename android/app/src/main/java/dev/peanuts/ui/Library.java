@@ -2309,6 +2309,7 @@ public final class Library {
             if (m != null) cover.addView(m);
         }
         if (k.companion && marks) cover.addView(companionBadge(false));
+        if (marks && dev.peanuts.cloud.CloudPrefs.attention(a, r.id())) cover.addView(dev.peanuts.cloud.CloudSaves.dot(a, CoverMarks.size(coverDp)));   // zn51: cloud save not synced
         k.fresh = isNew(r);
         if (k.fresh && marks) cover.addView(CoverMarks.newPill(a, CoverMarks.size(coverDp), k.letter));
         if (crackFor == k && crackMark != null) {   // its build ended in front of the player: the peanut cracks open on the cover, then the check pops in

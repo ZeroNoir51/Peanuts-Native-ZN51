@@ -127,6 +127,12 @@ class CloudHooks(unittest.TestCase):
         self.assertIn('r("Cloud saves", "link")', (J / 'dev/peanuts/ui/SettingsSections.java').read_text())
         self.assertIn('put(m, "Cloud saves",', (J / 'dev/peanuts/ui/SettingsHelp.java').read_text())
         self.assertIn("java.srcDirs += '../../dm/third_party/jsch/java'", (APP.parent / 'build.gradle').read_text())
+        lib = (J / 'dev/peanuts/ui/Library.java').read_text()
+        self.assertIn('if (marks && dev.peanuts.cloud.CloudPrefs.attention(a, r.id())) cover.addView(dev.peanuts.cloud.CloudSaves.dot(a, CoverMarks.size(coverDp)));', lib, "Home's red dot")
+        saves = (J / 'dev/peanuts/cloud/CloudSaves.java').read_text()
+        for f in ('static void versions(Activity a, String id)', 'static void summary(Activity a)', 'static void syncAll(Activity a, List<String> ids)', 'static String lastOn(Context c, String id)'):
+            self.assertIn(f, saves)
+        self.assertIn('CloudSaves.summary(a)', (J / 'dev/peanuts/cloud/CloudSettings.java').read_text())
 
     def test_no_secret_kept(self):
         prefs = (J / 'dev/peanuts/cloud/CloudPrefs.java').read_text()

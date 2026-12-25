@@ -12,6 +12,13 @@ public final class CloudSaveFind {
         return null;
     }
 
+    /** Every game card's title ID, in the list's order */
+    public static java.util.List<String> ids(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Game g : Game.load(c)) if (!out.contains(g.titleId.toUpperCase(java.util.Locale.ROOT))) out.add(g.titleId.toUpperCase(java.util.Locale.ROOT));
+        return out;
+    }
+
     /** The name the game card shows */
     public static String name(Context c, String titleId) {
         for (Game g : Game.load(c)) if (g.titleId.equalsIgnoreCase(titleId)) return g.name;

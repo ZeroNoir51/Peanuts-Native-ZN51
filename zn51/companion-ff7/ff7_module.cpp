@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. Read only: it never writes to the game.
+// FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. It only reads the game's data. While its page is
+// up it asks for the game's own battle panel to be left out, through the package's load plan (guest/panel.s); nothing else is written.
 //
 // The Switch game is the PC game recompiled, and it still names its data by the PC's 32-bit addresses. main turns one into a
 // real pointer with a table of 4 KiB pages (its function at main+0x10FC3A0): host = table[pc >> 12] + (pc & 0xFFF), the table
@@ -33,6 +34,13 @@ constexpr u32 Place = Savemap + 0xF0C;   // the place's name as the menu shows i
 constexpr u32 PlaceSize = 24;
 constexpr u32 Actors = 0x9AB0DC;         // the fighters of a battle; the first 3 are the party's places
 constexpr u32 ActorSize = 0x68;
+// What the battle panel draws, one record per place: u16 TIME +0x18 and LIMIT +0x1A (0xFFFF = full), barrier +0x1C and magic barrier +0x1E (256)
+constexpr u32 Gauges = 0xDBA498;
+constexpr u32 GaugeSize = 0x440;
+constexpr u32 LimitReady = 0x9A889E; // u16, one bit per place
+constexpr u32 CommandOpen = 0xDC2069; // u8, 2 while a member is choosing a command ...
+constexpr u32 CommandOf = 0xDC3C7C;   // ... u8, and whose turn it is (the panel makes that name blink)
+constexpr u32 PanelHidden = 120;      // the countdown of guest/panel.s, in frames: two seconds at 60
 
 // Mode's values (FFNx, enum ff7_game_modes)
 constexpr u16 ModeBattle = 2;
@@ -83,6 +91,19 @@ std::string Text(const u8* p, std::size_t n) {
     }
     while (!s.empty() && s.back() == ' ')
         s.pop_back();
+    return s;
+}
+
+// The states of a fighter by bit; none for death, the barriers (they have bars) and what the game keeps to itself
+std::string States(u32 mask) {
+    static constexpr const char* Names[32] = {
+        nullptr, nullptr, "Sleep", "Poison", "Sadness", "Fury", "Confusion", "Silence", "Haste", "Slow", "Stop", "Frog", "Small", "Slow-numb",
+        "Petrify", "Regen", nullptr, nullptr, "Reflect", "Dual", "Shield", "Death-sentence", "Manipulate", "Berserk", "Peerless", "Paralysis",
+        "Darkness", nullptr, "Death force", "Resist", nullptr, nullptr};
+    std::string s;
+    for (int i = 0; i < 32; ++i)
+        if (mask >> i & 1 && Names[i])
+            s += (s.empty() ? "" : ", ") + std::string(Names[i]);
     return s;
 }
 
@@ -188,7 +209,6 @@ EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void*
         return EDEN_DSMOD_FALSE;
     }
 }
-void Configure(void*, const EdenDsmodHostExtensions*) {}
 EdenDsmodBool OnAction(void*, const char*, int64_t) { return EDEN_DSMOD_FALSE; }
 
 struct Member {
@@ -196,10 +216,21 @@ struct Member {
     int face = 0;
     std::string name;
     int level = 0, hp = 0, hp_max = 0, mp = 0, mp_max = 0;
+    bool fighting = false, turn = false, limit_ready = false; // the rest only while fighting
+    int time = 0, limit = 0, barrier = 0, magic_barrier = 0;
+    std::string states;
 };
 
 class Reader {
 public:
+    void SetMailbox(const EdenDsmodHostExtensions* e) {
+        if (e && e->store_u32 && e->mailbox_size >= 4)
+            mailbox_ = *e;
+    }
+    void HidePanel(bool hide) {
+        if (mailbox_.store_u32)
+            mailbox_.store_u32(mailbox_.userdata, 0, hide ? PanelHidden : 0);
+    }
     void Sample(const EdenDsmodHostApi& h) {
         u16 mode = 0;
         const bool playing = Peek(h, Mode, &mode, 2) && Playing(mode);
@@ -211,6 +242,7 @@ public:
                            Peek(h, Seconds, &seconds, 4) && Peek(h, Place, place, sizeof(place));
         if (!ready) {
             // A change of module can pass through 0 for a moment: the page only goes back to the logo when it lasts.
+            HidePanel(false);
             if (loaded_ && ++missing_ < 30 && mode != 20)
                 return Publish(h);
             loaded_ = false;
@@ -224,6 +256,8 @@ public:
         place_ = Text(place, sizeof(place));
         battle_ = mode == ModeBattle;
         Publish(h);
+        // Only when everything the panel shows was read for every member
+        HidePanel(battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; }));
     }
 
 private:
@@ -274,6 +308,19 @@ private:
         m.hp_max = int(hp_max);
         m.mp = mp;
         m.mp_max = mp_max;
+        u8 g[8], open = 0, whose = 0xFF;
+        u16 ready = 0;
+        if (!Peek(h, Gauges + u32(place) * GaugeSize + 0x18, g, sizeof(g)) || !Peek(h, LimitReady, &ready, 2) || !Peek(h, CommandOpen, &open, 1) ||
+            !Peek(h, CommandOf, &whose, 1))
+            return;
+        m.fighting = true;
+        m.time = dsmod_sdk::Le16(g);
+        m.limit = dsmod_sdk::Le16(g + 2);
+        m.barrier = std::min<int>(dsmod_sdk::Le16(g + 4), 256);
+        m.magic_barrier = std::min<int>(dsmod_sdk::Le16(g + 6), 256);
+        m.limit_ready = ready >> place & 1;
+        m.turn = open == 2 && whose == place;
+        m.states = States(dsmod_sdk::Le32(a));
     }
 
     void Publish(const EdenDsmodHostApi& h) const {
@@ -304,9 +351,24 @@ private:
             num(key("mpmax"), m.mp_max);
             // The game's own rule: HP and MP turn yellow at a quarter or less, red at 0 HP
             const bool ko = m.on && !m.hp, low = m.on && m.hp && m.hp * 4 <= m.hp_max;
-            num(key("ko"), ko);
-            num(key("low"), low);
-            num(key("ok"), m.on && !ko && !low);
+            // The card has two layouts, c: calm, f: fighting
+            for (const bool f : {false, true}) {
+                const bool on = m.on && m.fighting == f;
+                num(key(f ? "f" : "c"), on);
+                num(key(f ? "f.ko" : "c.ko"), on && ko);
+                num(key(f ? "f.low" : "c.low"), on && low);
+                num(key(f ? "f.ok" : "c.ok"), on && !ko && !low);
+            }
+            num(key("turn"), m.on && m.turn);
+            num(key("time"), m.time);
+            num(key("charging"), m.fighting && m.time < 0xFFFF);
+            num(key("charged"), m.fighting && m.time == 0xFFFF);
+            num(key("limit"), m.limit_ready ? 0xFFFF : m.limit);
+            num(key("filling"), m.fighting && !m.limit_ready);
+            num(key("ready"), m.fighting && m.limit_ready);
+            num(key("bar"), m.barrier);
+            num(key("mbar"), m.magic_barrier);
+            h.publish_text(h.userdata, key("states"), m.states.c_str());
         }
     }
 
@@ -315,7 +377,12 @@ private:
     Member party_[3];
     u32 gil_ = 0, seconds_ = 0;
     std::string place_;
+    EdenDsmodHostExtensions mailbox_{};
 };
+void Configure(void* p, const EdenDsmodHostExtensions* e) {
+    if (p)
+        static_cast<Reader*>(p)->SetMailbox(e);
+}
 
 EdenDsmodBool SupportsBuild(const char* id) {
     if (!id)
@@ -331,7 +398,11 @@ void* Create(const EdenDsmodHostApi* h, const char*) {
         return nullptr;
     return new (std::nothrow) Reader;
 }
-void Destroy(void* p) { delete static_cast<Reader*>(p); }
+void Destroy(void* p) {
+    if (p)
+        static_cast<Reader*>(p)->HidePanel(false);
+    delete static_cast<Reader*>(p);
+}
 void Sample(void* p, const EdenDsmodHostApi* h) {
     try {
         if (p && h)

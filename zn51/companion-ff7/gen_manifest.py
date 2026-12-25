@@ -19,24 +19,45 @@ def label(x, y, text=None, scale=4, color=TEXT, **k):
     return d
 
 
+def gauge(x, y, w, h, bind, top, color, **k):
+    return dict(type='bar', rect=[x, y, w, h], bind=bind, max=top, color=color, bg=TROUGH, frame=2, **k)
+
+
 def card(i, y, h=270):
     p, on = f'p{i}.', dict(need_bind=f'p{i}.on')
+    calm, fight = dict(need_bind=p + 'c'), dict(need_bind=p + 'f')
     out = [dict(type='rect', rect=[20, y, W - 40, h], bg='#FF0A0F2C', color='#FF2A3668', frame=3, need_bind=p + 'empty')]
     out += panel(20, y, W - 40, h, **on)
+    out += [dict(type='rect', rect=[20, y, W - 40, h], bg='#FF24349A', color=LOW, frame=6, need_bind=p + 'turn')]
     # the portrait, over its empty frame while it loads
     out += [dict(type='rect', rect=[43, y + 23, 194, h - 46], bg='#FF0B1138', color=EDGE, frame=2, **on),
             dict(type='image', rect=[45, y + 25, 190, h - 50], src_bind=p + 'face', **on)]
-    out += [label(275, y + 26, bind_text=p + 'name', scale=7, **on),
-            label(1050, y + 36, 'LV', 5, DIM, align='right', **on),
-            dict(type='value', rect=[1185, y + 26, 0, 0], bind=p + 'lv', text_scale=7, color=TEXT, align='right', **on)]
-    for name, dy, bar in (('hp', 104, HPBAR), ('mp', 186, MPBAR)):
-        out += [label(275, y + dy + 8, name.upper(), 5, DIM, **on),
-                dict(type='bar', rect=[370, y + dy + 12, 430, 34], bind=p + name, max_bind=p + name + 'max', color=bar,
-                     bg=TROUGH, frame=2, **on)]
-        states = (('ok', OK), ('low', LOW), ('ko', KO)) if name == 'hp' else (('on', OK),)
-        for gate, color in states:
-            out.append(dict(type='value', rect=[1185, y + dy, 0, 0], bind=p + name, max_bind=p + name + 'max', max_sep=' / ',
-                            text_scale=6, color=color, align='right', need_bind=p + gate))
+    # calm: name, HP, MP. In battle also what the game's own panel shows: states, TIME, LIMIT and the two barriers
+    for gate, top, size, rows, bh in ((calm, 26, 7, (104, 186), 34), (fight, 16, 6, (82, 138), 28)):
+        g = gate['need_bind']
+        out += [label(275, y + top, bind_text=p + 'name', scale=size, **gate),
+                label(1050, y + top + 10, 'LV', 5, DIM, align='right', **gate),
+                dict(type='value', rect=[1185, y + top, 0, 0], bind=p + 'lv', text_scale=size, color=TEXT, align='right', **gate)]
+        for (name, bar), dy in zip((('hp', HPBAR), ('mp', MPBAR)), rows):
+            out += [label(275, y + dy + 8, name.upper(), 5, DIM, **gate),
+                    dict(type='bar', rect=[370, y + dy + 12, 430, bh], bind=p + name, max_bind=p + name + 'max', color=bar,
+                         bg=TROUGH, frame=2, **gate)]
+            states = ((g + '.ok', OK), (g + '.low', LOW), (g + '.ko', KO)) if name == 'hp' else ((g, OK),)
+            for need, color in states:
+                out.append(dict(type='value', rect=[1185, y + dy, 0, 0], bind=p + name, max_bind=p + name + 'max', max_sep=' / ',
+                                text_scale=6, color=color, align='right', need_bind=need))
+    dy = y + 200
+    out += [label(610, y + 30, bind_text=p + 'states', scale=4, color='#FFFF9FE0', fit_text=True, text_min_scale=2, wrap_width=370,
+                  max_lines=2, **fight),
+            label(275, dy + 8, 'TIME', 4, DIM, **fight),
+            gauge(370, dy + 8, 210, 28, p + 'time', 65535, '#FFE8ECFF', need_bind=p + 'charging'),
+            gauge(370, dy + 8, 210, 28, p + 'time', 65535, LOW, need_bind=p + 'charged'),
+            label(605, dy + 8, 'LIMIT', 4, DIM, **fight),
+            gauge(705, dy + 8, 210, 28, p + 'limit', 65535, '#FFFF80B0', need_bind=p + 'filling'),
+            gauge(705, dy + 8, 210, 28, p + 'limit', 65535, '#FFFF7020', need_bind=p + 'ready'),
+            label(940, dy + 8, 'BARRIER', 3, DIM, **fight),
+            gauge(1050, dy + 6, 135, 14, p + 'bar', 256, '#FFC8D840', **fight),
+            gauge(1050, dy + 24, 135, 14, p + 'mbar', 256, '#FFFF8060', **fight)]
     return out
 
 
@@ -66,7 +87,8 @@ manifest = {
     'min_runtime': 25,
     'requires_module': True,
     'module': {'abi': 1, 'build_ids': ['8CAAD5A4E142D2B8']},
-    '_note': 'Read only. No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.',
+    'load_plan': 'guest/<build>/load-plan.json',
+    '_note': 'No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.',
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
     'nav': False,

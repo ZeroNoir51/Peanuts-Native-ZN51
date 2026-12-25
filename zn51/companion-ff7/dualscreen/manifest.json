@@ -10,7 +10,8 @@
    "8CAAD5A4E142D2B8"
   ]
  },
- "_note": "Read only. No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.",
+ "load_plan": "guest/<build>/load-plan.json",
+ "_note": "No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.",
  "canvas_w": 1240,
  "canvas_h": 1080,
  "background": "#FF05060F",
@@ -214,6 +215,19 @@
     {
      "type": "rect",
      "rect": [
+      20,
+      220,
+      1200,
+      270
+     ],
+     "bg": "#FF24349A",
+     "color": "#FFFFE040",
+     "frame": 6,
+     "need_bind": "p0.turn"
+    },
+    {
+     "type": "rect",
+     "rect": [
       43,
       243,
       194,
@@ -246,7 +260,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "bind_text": "p0.name",
-     "need_bind": "p0.on"
+     "need_bind": "p0.c"
     },
     {
      "type": "label",
@@ -259,7 +273,7 @@
      "text_scale": 5,
      "color": "#FF7C88B8",
      "align": "right",
-     "need_bind": "p0.on",
+     "need_bind": "p0.c",
      "text": "LV"
     },
     {
@@ -274,7 +288,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p0.on"
+     "need_bind": "p0.c"
     },
     {
      "type": "label",
@@ -286,7 +300,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p0.on",
+     "need_bind": "p0.c",
      "text": "HP"
     },
     {
@@ -302,7 +316,7 @@
      "color": "#FF5FA8FF",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p0.on"
+     "need_bind": "p0.c"
     },
     {
      "type": "value",
@@ -318,7 +332,7 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p0.ok"
+     "need_bind": "p0.c.ok"
     },
     {
      "type": "value",
@@ -334,7 +348,7 @@
      "text_scale": 6,
      "color": "#FFFFE040",
      "align": "right",
-     "need_bind": "p0.low"
+     "need_bind": "p0.c.low"
     },
     {
      "type": "value",
@@ -350,7 +364,7 @@
      "text_scale": 6,
      "color": "#FFFF5050",
      "align": "right",
-     "need_bind": "p0.ko"
+     "need_bind": "p0.c.ko"
     },
     {
      "type": "label",
@@ -362,7 +376,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p0.on",
+     "need_bind": "p0.c",
      "text": "MP"
     },
     {
@@ -378,7 +392,7 @@
      "color": "#FF4FE0B0",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p0.on"
+     "need_bind": "p0.c"
     },
     {
      "type": "value",
@@ -394,7 +408,314 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p0.on"
+     "need_bind": "p0.c"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      236,
+      0,
+      0
+     ],
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "bind_text": "p0.name",
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      1050,
+      246,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "align": "right",
+     "need_bind": "p0.f",
+     "text": "LV"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      236,
+      0,
+      0
+     ],
+     "bind": "p0.lv",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      310,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p0.f",
+     "text": "HP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      314,
+      430,
+      28
+     ],
+     "bind": "p0.hp",
+     "max_bind": "p0.hpmax",
+     "color": "#FF5FA8FF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      302,
+      0,
+      0
+     ],
+     "bind": "p0.hp",
+     "max_bind": "p0.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p0.f.ok"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      302,
+      0,
+      0
+     ],
+     "bind": "p0.hp",
+     "max_bind": "p0.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFE040",
+     "align": "right",
+     "need_bind": "p0.f.low"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      302,
+      0,
+      0
+     ],
+     "bind": "p0.hp",
+     "max_bind": "p0.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFF5050",
+     "align": "right",
+     "need_bind": "p0.f.ko"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      366,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p0.f",
+     "text": "MP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      370,
+      430,
+      28
+     ],
+     "bind": "p0.mp",
+     "max_bind": "p0.mpmax",
+     "color": "#FF4FE0B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      358,
+      0,
+      0
+     ],
+     "bind": "p0.mp",
+     "max_bind": "p0.mpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      610,
+      250,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FFFF9FE0",
+     "bind_text": "p0.states",
+     "fit_text": true,
+     "text_min_scale": 2,
+     "wrap_width": 370,
+     "max_lines": 2,
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      428,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p0.f",
+     "text": "TIME"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      428,
+      210,
+      28
+     ],
+     "bind": "p0.time",
+     "max": 65535,
+     "color": "#FFE8ECFF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.charging"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      428,
+      210,
+      28
+     ],
+     "bind": "p0.time",
+     "max": 65535,
+     "color": "#FFFFE040",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.charged"
+    },
+    {
+     "type": "label",
+     "rect": [
+      605,
+      428,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p0.f",
+     "text": "LIMIT"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      428,
+      210,
+      28
+     ],
+     "bind": "p0.limit",
+     "max": 65535,
+     "color": "#FFFF80B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.filling"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      428,
+      210,
+      28
+     ],
+     "bind": "p0.limit",
+     "max": 65535,
+     "color": "#FFFF7020",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.ready"
+    },
+    {
+     "type": "label",
+     "rect": [
+      940,
+      428,
+      0,
+      0
+     ],
+     "text_scale": 3,
+     "color": "#FF7C88B8",
+     "need_bind": "p0.f",
+     "text": "BARRIER"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      426,
+      135,
+      14
+     ],
+     "bind": "p0.bar",
+     "max": 256,
+     "color": "#FFC8D840",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.f"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      444,
+      135,
+      14
+     ],
+     "bind": "p0.mbar",
+     "max": 256,
+     "color": "#FFFF8060",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p0.f"
     },
     {
      "type": "rect",
@@ -421,6 +742,19 @@
      "color": "#FFB8C0D8",
      "frame": 4,
      "need_bind": "p1.on"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      20,
+      504,
+      1200,
+      270
+     ],
+     "bg": "#FF24349A",
+     "color": "#FFFFE040",
+     "frame": 6,
+     "need_bind": "p1.turn"
     },
     {
      "type": "rect",
@@ -457,7 +791,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "bind_text": "p1.name",
-     "need_bind": "p1.on"
+     "need_bind": "p1.c"
     },
     {
      "type": "label",
@@ -470,7 +804,7 @@
      "text_scale": 5,
      "color": "#FF7C88B8",
      "align": "right",
-     "need_bind": "p1.on",
+     "need_bind": "p1.c",
      "text": "LV"
     },
     {
@@ -485,7 +819,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p1.on"
+     "need_bind": "p1.c"
     },
     {
      "type": "label",
@@ -497,7 +831,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p1.on",
+     "need_bind": "p1.c",
      "text": "HP"
     },
     {
@@ -513,7 +847,7 @@
      "color": "#FF5FA8FF",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p1.on"
+     "need_bind": "p1.c"
     },
     {
      "type": "value",
@@ -529,7 +863,7 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p1.ok"
+     "need_bind": "p1.c.ok"
     },
     {
      "type": "value",
@@ -545,7 +879,7 @@
      "text_scale": 6,
      "color": "#FFFFE040",
      "align": "right",
-     "need_bind": "p1.low"
+     "need_bind": "p1.c.low"
     },
     {
      "type": "value",
@@ -561,7 +895,7 @@
      "text_scale": 6,
      "color": "#FFFF5050",
      "align": "right",
-     "need_bind": "p1.ko"
+     "need_bind": "p1.c.ko"
     },
     {
      "type": "label",
@@ -573,7 +907,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p1.on",
+     "need_bind": "p1.c",
      "text": "MP"
     },
     {
@@ -589,7 +923,7 @@
      "color": "#FF4FE0B0",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p1.on"
+     "need_bind": "p1.c"
     },
     {
      "type": "value",
@@ -605,7 +939,314 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p1.on"
+     "need_bind": "p1.c"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      520,
+      0,
+      0
+     ],
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "bind_text": "p1.name",
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      1050,
+      530,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "align": "right",
+     "need_bind": "p1.f",
+     "text": "LV"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      520,
+      0,
+      0
+     ],
+     "bind": "p1.lv",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      594,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p1.f",
+     "text": "HP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      598,
+      430,
+      28
+     ],
+     "bind": "p1.hp",
+     "max_bind": "p1.hpmax",
+     "color": "#FF5FA8FF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      586,
+      0,
+      0
+     ],
+     "bind": "p1.hp",
+     "max_bind": "p1.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p1.f.ok"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      586,
+      0,
+      0
+     ],
+     "bind": "p1.hp",
+     "max_bind": "p1.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFE040",
+     "align": "right",
+     "need_bind": "p1.f.low"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      586,
+      0,
+      0
+     ],
+     "bind": "p1.hp",
+     "max_bind": "p1.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFF5050",
+     "align": "right",
+     "need_bind": "p1.f.ko"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      650,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p1.f",
+     "text": "MP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      654,
+      430,
+      28
+     ],
+     "bind": "p1.mp",
+     "max_bind": "p1.mpmax",
+     "color": "#FF4FE0B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      642,
+      0,
+      0
+     ],
+     "bind": "p1.mp",
+     "max_bind": "p1.mpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      610,
+      534,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FFFF9FE0",
+     "bind_text": "p1.states",
+     "fit_text": true,
+     "text_min_scale": 2,
+     "wrap_width": 370,
+     "max_lines": 2,
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      712,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p1.f",
+     "text": "TIME"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      712,
+      210,
+      28
+     ],
+     "bind": "p1.time",
+     "max": 65535,
+     "color": "#FFE8ECFF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.charging"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      712,
+      210,
+      28
+     ],
+     "bind": "p1.time",
+     "max": 65535,
+     "color": "#FFFFE040",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.charged"
+    },
+    {
+     "type": "label",
+     "rect": [
+      605,
+      712,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p1.f",
+     "text": "LIMIT"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      712,
+      210,
+      28
+     ],
+     "bind": "p1.limit",
+     "max": 65535,
+     "color": "#FFFF80B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.filling"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      712,
+      210,
+      28
+     ],
+     "bind": "p1.limit",
+     "max": 65535,
+     "color": "#FFFF7020",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.ready"
+    },
+    {
+     "type": "label",
+     "rect": [
+      940,
+      712,
+      0,
+      0
+     ],
+     "text_scale": 3,
+     "color": "#FF7C88B8",
+     "need_bind": "p1.f",
+     "text": "BARRIER"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      710,
+      135,
+      14
+     ],
+     "bind": "p1.bar",
+     "max": 256,
+     "color": "#FFC8D840",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.f"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      728,
+      135,
+      14
+     ],
+     "bind": "p1.mbar",
+     "max": 256,
+     "color": "#FFFF8060",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p1.f"
     },
     {
      "type": "rect",
@@ -632,6 +1273,19 @@
      "color": "#FFB8C0D8",
      "frame": 4,
      "need_bind": "p2.on"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      20,
+      788,
+      1200,
+      270
+     ],
+     "bg": "#FF24349A",
+     "color": "#FFFFE040",
+     "frame": 6,
+     "need_bind": "p2.turn"
     },
     {
      "type": "rect",
@@ -668,7 +1322,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "bind_text": "p2.name",
-     "need_bind": "p2.on"
+     "need_bind": "p2.c"
     },
     {
      "type": "label",
@@ -681,7 +1335,7 @@
      "text_scale": 5,
      "color": "#FF7C88B8",
      "align": "right",
-     "need_bind": "p2.on",
+     "need_bind": "p2.c",
      "text": "LV"
     },
     {
@@ -696,7 +1350,7 @@
      "text_scale": 7,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p2.on"
+     "need_bind": "p2.c"
     },
     {
      "type": "label",
@@ -708,7 +1362,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p2.on",
+     "need_bind": "p2.c",
      "text": "HP"
     },
     {
@@ -724,7 +1378,7 @@
      "color": "#FF5FA8FF",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p2.on"
+     "need_bind": "p2.c"
     },
     {
      "type": "value",
@@ -740,7 +1394,7 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p2.ok"
+     "need_bind": "p2.c.ok"
     },
     {
      "type": "value",
@@ -756,7 +1410,7 @@
      "text_scale": 6,
      "color": "#FFFFE040",
      "align": "right",
-     "need_bind": "p2.low"
+     "need_bind": "p2.c.low"
     },
     {
      "type": "value",
@@ -772,7 +1426,7 @@
      "text_scale": 6,
      "color": "#FFFF5050",
      "align": "right",
-     "need_bind": "p2.ko"
+     "need_bind": "p2.c.ko"
     },
     {
      "type": "label",
@@ -784,7 +1438,7 @@
      ],
      "text_scale": 5,
      "color": "#FF7C88B8",
-     "need_bind": "p2.on",
+     "need_bind": "p2.c",
      "text": "MP"
     },
     {
@@ -800,7 +1454,7 @@
      "color": "#FF4FE0B0",
      "bg": "#FF060A28",
      "frame": 2,
-     "need_bind": "p2.on"
+     "need_bind": "p2.c"
     },
     {
      "type": "value",
@@ -816,7 +1470,314 @@
      "text_scale": 6,
      "color": "#FFFFFFFF",
      "align": "right",
-     "need_bind": "p2.on"
+     "need_bind": "p2.c"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      804,
+      0,
+      0
+     ],
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "bind_text": "p2.name",
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      1050,
+      814,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "align": "right",
+     "need_bind": "p2.f",
+     "text": "LV"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      804,
+      0,
+      0
+     ],
+     "bind": "p2.lv",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      878,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p2.f",
+     "text": "HP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      882,
+      430,
+      28
+     ],
+     "bind": "p2.hp",
+     "max_bind": "p2.hpmax",
+     "color": "#FF5FA8FF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      870,
+      0,
+      0
+     ],
+     "bind": "p2.hp",
+     "max_bind": "p2.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p2.f.ok"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      870,
+      0,
+      0
+     ],
+     "bind": "p2.hp",
+     "max_bind": "p2.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFE040",
+     "align": "right",
+     "need_bind": "p2.f.low"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      870,
+      0,
+      0
+     ],
+     "bind": "p2.hp",
+     "max_bind": "p2.hpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFF5050",
+     "align": "right",
+     "need_bind": "p2.f.ko"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      934,
+      0,
+      0
+     ],
+     "text_scale": 5,
+     "color": "#FF7C88B8",
+     "need_bind": "p2.f",
+     "text": "MP"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      938,
+      430,
+      28
+     ],
+     "bind": "p2.mp",
+     "max_bind": "p2.mpmax",
+     "color": "#FF4FE0B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "value",
+     "rect": [
+      1185,
+      926,
+      0,
+      0
+     ],
+     "bind": "p2.mp",
+     "max_bind": "p2.mpmax",
+     "max_sep": " / ",
+     "text_scale": 6,
+     "color": "#FFFFFFFF",
+     "align": "right",
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      610,
+      818,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FFFF9FE0",
+     "bind_text": "p2.states",
+     "fit_text": true,
+     "text_min_scale": 2,
+     "wrap_width": 370,
+     "max_lines": 2,
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "label",
+     "rect": [
+      275,
+      996,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p2.f",
+     "text": "TIME"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      996,
+      210,
+      28
+     ],
+     "bind": "p2.time",
+     "max": 65535,
+     "color": "#FFE8ECFF",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.charging"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      370,
+      996,
+      210,
+      28
+     ],
+     "bind": "p2.time",
+     "max": 65535,
+     "color": "#FFFFE040",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.charged"
+    },
+    {
+     "type": "label",
+     "rect": [
+      605,
+      996,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FF7C88B8",
+     "need_bind": "p2.f",
+     "text": "LIMIT"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      996,
+      210,
+      28
+     ],
+     "bind": "p2.limit",
+     "max": 65535,
+     "color": "#FFFF80B0",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.filling"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      705,
+      996,
+      210,
+      28
+     ],
+     "bind": "p2.limit",
+     "max": 65535,
+     "color": "#FFFF7020",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.ready"
+    },
+    {
+     "type": "label",
+     "rect": [
+      940,
+      996,
+      0,
+      0
+     ],
+     "text_scale": 3,
+     "color": "#FF7C88B8",
+     "need_bind": "p2.f",
+     "text": "BARRIER"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      994,
+      135,
+      14
+     ],
+     "bind": "p2.bar",
+     "max": 256,
+     "color": "#FFC8D840",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.f"
+    },
+    {
+     "type": "bar",
+     "rect": [
+      1050,
+      1012,
+      135,
+      14
+     ],
+     "bind": "p2.mbar",
+     "max": 256,
+     "color": "#FFFF8060",
+     "bg": "#FF060A28",
+     "frame": 2,
+     "need_bind": "p2.f"
     }
    ]
   }

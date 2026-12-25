@@ -5,12 +5,13 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); rt=$root/dm/peanuts/rt
 test=0; [ "${1:-}" = --test ] && { test=1; shift; }
-version=${1:-0.1.0}; title=0100A5B00BDC6000; out=${OUT:-$here/out}
+version=${1:-0.3.0}; title=0100A5B00BDC6000; out=${OUT:-$here/out}
 rm -rf "$out/stage" "$out/test"; mkdir -p "$out/stage" "$out/inc/core"
 ln -sfn "$rt/mods" "$out/inc/core/mods"
 python3 "$here/gen_manifest.py"
+bin=$(ls -d "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin); python3 "$here/gen_plan.py" "$bin/clang" "$bin/llvm-objcopy"
 flags="-std=c++20 -O2 -fPIC -shared -fvisibility=hidden -Wall -Wextra -Werror -I$out/inc"
-build() { mkdir -p "$out/stage/$1/dualscreen/modules/$1"; cp "$here"/dualscreen/* "$out/stage/$1/dualscreen/"
+build() { mkdir -p "$out/stage/$1/dualscreen/modules/$1"; cp -r "$here"/dualscreen/* "$out/stage/$1/dualscreen/"
   "${@:2}" $flags "$here/ff7_module.cpp" -o "$out/stage/$1/dualscreen/modules/$1/$title.so"
   python3 -I "$here/pack.py" "$out/stage/$1" "$1" "$version"; }
 cxx=$(ls "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android33-clang++)

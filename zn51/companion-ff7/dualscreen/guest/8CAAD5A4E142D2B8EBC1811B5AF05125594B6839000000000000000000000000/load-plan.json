@@ -1,0 +1,154 @@
+{
+ "title_id": "0100A5B00BDC6000",
+ "build_id": "8CAAD5A4E142D2B8EBC1811B5AF05125594B6839000000000000000000000000",
+ "module": "main",
+ "format": 2,
+ "layout": {
+  "segments": [
+   {
+    "location": 0,
+    "size": 18163296
+   },
+   {
+    "location": 18165760,
+    "size": 1154104
+   },
+   {
+    "location": 19320832,
+    "size": 400600
+   }
+  ],
+  "bss_size": 47305512
+ },
+ "mailbox_size": 4096,
+ "mailbox_epoch_offset": 4092,
+ "patches": [
+  {
+   "offset": 13715624,
+   "expected": "36250194",
+   "replacement": "00000094",
+   "relocations": [
+    {
+     "offset": 0,
+     "kind": "aarch64_branch26",
+     "target": "code",
+     "addend": 0
+    }
+   ]
+  },
+  {
+   "offset": 13717576,
+   "expected": "e6230194",
+   "replacement": "00000094",
+   "relocations": [
+    {
+     "offset": 0,
+     "kind": "aarch64_branch26",
+     "target": "code",
+     "addend": 112
+    }
+   ]
+  }
+ ],
+ "guest_code": {
+  "bytes": "0800009008010091090140b909030034fd7bbea9f30b00f913000090730240f9601240b9002000110000009409004079a90100350800009008010091090140b92901003429050051090100b9691240b929110011691200b9f30b40f9fd7bc2a8c0035fd6f30b40f9fd7bc2a8000000140800009008010091090140b909030034fd7bbea9f30b00f913000090730240f9601240b9002000110000009409004079a90100350800009008010091090140b92901003429050051090100b9691240b929110011691200b9f30b40f9fd7bc2a8c0035fd6f30b40f9fd7bc2a800000014",
+  "relocations": [
+   {
+    "offset": 0,
+    "kind": "aarch64_adrp",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 4,
+    "kind": "aarch64_add_lo12",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 24,
+    "kind": "aarch64_adrp",
+    "target": "main",
+    "addend": 19718832
+   },
+   {
+    "offset": 28,
+    "kind": "aarch64_ldr64_lo12",
+    "target": "main",
+    "addend": 19718832
+   },
+   {
+    "offset": 40,
+    "kind": "aarch64_branch26",
+    "target": "main",
+    "addend": 17810336
+   },
+   {
+    "offset": 52,
+    "kind": "aarch64_adrp",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 56,
+    "kind": "aarch64_add_lo12",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 108,
+    "kind": "aarch64_branch26",
+    "target": "main",
+    "addend": 14015872
+   },
+   {
+    "offset": 112,
+    "kind": "aarch64_adrp",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 116,
+    "kind": "aarch64_add_lo12",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 136,
+    "kind": "aarch64_adrp",
+    "target": "main",
+    "addend": 19718832
+   },
+   {
+    "offset": 140,
+    "kind": "aarch64_ldr64_lo12",
+    "target": "main",
+    "addend": 19718832
+   },
+   {
+    "offset": 152,
+    "kind": "aarch64_branch26",
+    "target": "main",
+    "addend": 17810336
+   },
+   {
+    "offset": 164,
+    "kind": "aarch64_adrp",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 168,
+    "kind": "aarch64_add_lo12",
+    "target": "mailbox",
+    "addend": 0
+   },
+   {
+    "offset": 220,
+    "kind": "aarch64_branch26",
+    "target": "main",
+    "addend": 14016480
+   }
+  ]
+ }
+}

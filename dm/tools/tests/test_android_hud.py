@@ -107,7 +107,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('PILL_MAX_WIDTH = 0.75f;', h)
         self.assertIn('getCurrentWindowMetrics().getBounds().width()', h)
         self.assertIn('if (pill) fitTo(view, view.getMeasuredWidth());', h)
-        self.assertIn('return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p));', h)
+        self.assertIn('if ("pill".equals(style(p))) return false;', h)   # zn51: never under the Deck bar
+        self.assertIn('return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : true;', h)
         g = (NX / 'GameActivity.java').read_text()
         self.assertEqual(g.count('dev.peanuts.overlay.Hud.tagOn(this)'), 2)
         self.assertNotIn('Prefs.overlayItem(this, "tag")', g)

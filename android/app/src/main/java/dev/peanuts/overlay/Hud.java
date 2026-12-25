@@ -72,7 +72,8 @@ public final class Hud {
      */
     public static boolean tagOn(Context c) {
         SharedPreferences p = prefs(c);
-        return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p));
+        if ("pill".equals(style(p))) return false;   // zn51: the Deck bar runs along the top from the left edge, where the tag would sit under it
+        return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : true;
     }
 
     /** The style: "table" until the player picked one */

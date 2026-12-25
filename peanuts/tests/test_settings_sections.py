@@ -36,6 +36,9 @@ def built_rows():
         kits = (UI / 'KitsUi.java').read_text(encoding='utf-8')
         rows += ROW.findall(between(kits, 'static View row(Activity a) {', '\n    }\n'))
         rows += ROW.findall(between(kits, 'static View modRow(Activity a) {', '\n    }\n'))   # in its place in an APK that brings its build kits
+    if 'card.addView(dev.peanuts.cloud.CloudSettings.row(a).view);' in lib:   # zn51: Cloud saves, built in its own file
+        cloud = (APP / 'main/java/dev/peanuts/cloud/CloudSettings.java').read_text(encoding='utf-8')
+        rows += re.findall(r'new PUi\.Setting\(a, "[^"]*", "([^"]+)"', between(cloud, 'public static PUi.Setting row(Activity a) {', '\n    }\n'))
     # the folder rows (LibraryFolders.rows, called from add): Add folder, and one row of each folder titled by its kind (FolderKinds, issue #546)
     folders = (UI / 'LibraryFolders.java').read_text(encoding='utf-8')
     rows += ROW.findall(between(folders, 'static void rows(Activity a, LinearLayout card) {', '\n    }\n'))

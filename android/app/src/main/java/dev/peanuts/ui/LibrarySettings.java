@@ -75,6 +75,7 @@ public final class LibrarySettings {
         PUi.Setting pcRow = new PUi.Setting(a, "", "Ignore PCs", null).value(PcBar.lastLine(a))
                 .toggle(a, dev.peanuts.ctl.PcWatch.ignore(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.ctl.PcWatch.ignore(a, on); });
         pcRow.view.setOnClickListener(v -> pcRow.toggle.toggle());
+        card.addView(dev.peanuts.cloud.CloudSettings.row(a).view);   // zn51: Settings › Library › Cloud saves
         card.addView(pcRow.view);
         card.addView(new PUi.Setting(a, "🧹", "Free up space", Haptics.on(Haptics.Word.TICK, v -> freeUpSpace(a)))
                 .value("Delete original dumps of games already built").chevron(a).view);

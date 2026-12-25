@@ -254,6 +254,7 @@ public final class GamePage {
         if (unsigned != null) PUi.add(col, unsigned, 6, PUi.wrap());
         CharSequence played = dev.peanuts.launch.PlayTime.line(a, f.titleId);
         if (played != null) PUi.add(col, PUi.small(a, played), 6);
+        PUi.add(col, dev.peanuts.cloud.CloudSaves.line(a, f.titleId), 6);   // zn51: synced or not
         head.addView(col, PUi.weight());
         PUi.add(p, head, 8);
         View whatsNew = newsLine(a, f);
@@ -372,6 +373,7 @@ public final class GamePage {
             pt.setMaxLines(2);
             PUi.add(side, pt, 6);
         }
+        PUi.add(side, dev.peanuts.cloud.CloudSaves.line(a, f.titleId), 6);   // zn51: synced or not
         View whatsNew = newsLine(a, f);
         if (whatsNew != null) PUi.add(side, whatsNew, 10);
         if (got != null && got.shader != null) PUi.add(side, shaderLine(a, got.shader), 12);   // the optional shader update: one line, not a card over the tiles

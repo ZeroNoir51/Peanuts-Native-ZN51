@@ -1,0 +1,9 @@
+{
+  "dev_sha": "7e2c3f1fef1bcd146c684ebaffc7ecac0049e0b1",
+  "pr3154_head": "95af705f69457e52c724f6240111d6f44c663008",
+  "pr3154_state": "open",
+  "base_used": "95af705f69457e52c724f6240111d6f44c663008",
+  "fork_main": "8cc90dfad9c272c94014929801b0917b3140cc87",
+  "result": "dev moved, #3154 unchanged: nothing to rebase",
+  "date": "2026-12-25"
+}

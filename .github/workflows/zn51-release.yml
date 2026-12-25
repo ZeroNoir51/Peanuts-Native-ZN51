@@ -1,6 +1,6 @@
 # zn51: publishes a release from the apk-drop branch. A session cannot create releases, but it can push: it pushes the signed APK (in parts under
 # GitHub's 100 MB file limit) with release/TAG, TARGET, SHA256 and NOTES.md to apk-drop; this job joins the parts, checks the SHA-256, makes the
-# release with the APK, and deletes the branch. The app (Updater.ZN51_REPO) finds it at its next start.
+# release with the APK, deletes the older releases' APKs (their notes stay) and the branch. The app (Updater.ZN51_REPO) finds it at its next start.
 name: zn51 release
 on:
   push:
@@ -35,6 +35,14 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already exists"; exit 1; fi
           gh release create "$TAG" "peanuts-zn51-$TAG.apk" --target "$TARGET" --title "Peanuts zn51 $TAG" --notes-file release/NOTES.md --latest
+      - name: Delete the older releases' APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # the releases and their notes stay; only the APK of every release but the new one goes
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name != \"$TAG\") | .assets[] | select(.name | endswith(\".apk\")) | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; echo "deleted asset $id"; done
       - name: Delete apk-drop
         if: success()
         run: git push origin --delete apk-drop

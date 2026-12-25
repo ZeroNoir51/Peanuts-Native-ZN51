@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the companion: the module, the manifest and out/0100A5B00BDC6000-FinalFantasyVII-<version>.dsmod.zip
 #   ANDROID_NDK=<ndk> ./build.sh [version]       --test also runs ff7_test (needs the runtime built for this host in RT_HOST:
-#   cmake -S dm/peanuts/rt -B <RT_HOST> -DPEANUTS_RT_TEST=ON && cmake --build <RT_HOST>)
+#   cmake -S dm/peanuts/rt -B <RT_HOST> -DPEANUTS_RT_TEST=ON && cmake --build <RT_HOST>); ROMFS=<your romfs folder> adds the art
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); rt=$root/dm/peanuts/rt
 test=0; [ "${1:-}" = --test ] && { test=1; shift; }
@@ -19,6 +19,6 @@ build android-arm64-v8a "$cxx" -static-libstdc++ -s -Wl,-z,max-page-size=16384
 if [ $test = 1 ]; then
   build linux-x86_64 g++
   g++ -std=c++20 -O1 -I"$rt" -I"$rt/../third_party/stb" "$here/ff7_test.cpp" "$RT_HOST/libpeanuts_rt.a" -lpthread -ldl -lz -o "$out/ff7_test"
-  "$out/ff7_test" "$out/stage/linux-x86_64" "$out/test"
+  "$out/ff7_test" "$out/stage/linux-x86_64" "$out/test" ${ROMFS:+"$ROMFS"}
 fi
 sha256sum "$out/$title-FinalFantasyVII-$version.dsmod.zip"

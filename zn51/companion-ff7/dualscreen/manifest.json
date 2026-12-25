@@ -23,10 +23,20 @@
    "title": "waiting",
    "widgets": [
     {
+     "type": "image",
+     "rect": [
+      250,
+      30,
+      740,
+      740
+     ],
+     "src": "module:title"
+    },
+    {
      "type": "label",
      "rect": [
       620,
-      380,
+      770,
       0,
       0
      ],
@@ -36,22 +46,10 @@
      "text": "FINAL FANTASY VII"
     },
     {
-     "type": "rect",
-     "rect": [
-      320,
-      510,
-      600,
-      4
-     ],
-     "bg": "#FF7C88B8",
-     "frame": 0,
-     "color": "#00000000"
-    },
-    {
      "type": "label",
      "rect": [
       620,
-      550,
+      900,
       0,
       0
      ],
@@ -64,7 +62,7 @@
      "type": "label",
      "rect": [
       620,
-      960,
+      970,
       0,
       0
      ],
@@ -216,29 +214,26 @@
     {
      "type": "rect",
      "rect": [
+      43,
+      243,
+      194,
+      224
+     ],
+     "bg": "#FF0B1138",
+     "color": "#FFB8C0D8",
+     "frame": 2,
+     "need_bind": "p0.on"
+    },
+    {
+     "type": "image",
+     "rect": [
       45,
       245,
       190,
       220
      ],
-     "bg": "#FF0B1138",
-     "color": "#FF7C88B8",
-     "frame": 2,
+     "src_bind": "p0.face",
      "need_bind": "p0.on"
-    },
-    {
-     "type": "label",
-     "rect": [
-      140,
-      333,
-      0,
-      0
-     ],
-     "text_scale": 3,
-     "color": "#FF7C88B8",
-     "align": "center",
-     "need_bind": "p0.on",
-     "text": "PORTRAIT"
     },
     {
      "type": "label",
@@ -430,29 +425,26 @@
     {
      "type": "rect",
      "rect": [
+      43,
+      527,
+      194,
+      224
+     ],
+     "bg": "#FF0B1138",
+     "color": "#FFB8C0D8",
+     "frame": 2,
+     "need_bind": "p1.on"
+    },
+    {
+     "type": "image",
+     "rect": [
       45,
       529,
       190,
       220
      ],
-     "bg": "#FF0B1138",
-     "color": "#FF7C88B8",
-     "frame": 2,
+     "src_bind": "p1.face",
      "need_bind": "p1.on"
-    },
-    {
-     "type": "label",
-     "rect": [
-      140,
-      617,
-      0,
-      0
-     ],
-     "text_scale": 3,
-     "color": "#FF7C88B8",
-     "align": "center",
-     "need_bind": "p1.on",
-     "text": "PORTRAIT"
     },
     {
      "type": "label",
@@ -644,29 +636,26 @@
     {
      "type": "rect",
      "rect": [
+      43,
+      811,
+      194,
+      224
+     ],
+     "bg": "#FF0B1138",
+     "color": "#FFB8C0D8",
+     "frame": 2,
+     "need_bind": "p2.on"
+    },
+    {
+     "type": "image",
+     "rect": [
       45,
       813,
       190,
       220
      ],
-     "bg": "#FF0B1138",
-     "color": "#FF7C88B8",
-     "frame": 2,
+     "src_bind": "p2.face",
      "need_bind": "p2.on"
-    },
-    {
-     "type": "label",
-     "rect": [
-      140,
-      901,
-      0,
-      0
-     ],
-     "text_scale": 3,
-     "color": "#FF7C88B8",
-     "align": "center",
-     "need_bind": "p2.on",
-     "text": "PORTRAIT"
     },
     {
      "type": "label",

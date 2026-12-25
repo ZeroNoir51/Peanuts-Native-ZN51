@@ -10,6 +10,8 @@
 #include <cstring>
 #include <new>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "core/mods/modules/dsmod_module_sdk.h"
 
@@ -84,8 +86,114 @@ std::string Text(const u8* p, std::size_t n) {
     return s;
 }
 
+// ---- The art: pictures of the player's own menu_us.lgp, decoded while the game runs (the package holds none) ----
+
+// base: is the game without its mods: a mod's menu_us.lgp (7th Heaven NX) has other sizes and another title picture
+constexpr const char* MenuLgp = "base:ff7/workingdir/data/menu/menu_us.lgp";
+constexpr const char* Faces[] = {"cloud", "barre", "tifa", "earith", "red", "yufi", "ketc", "bins", "cido", "pcloud", "pcefi"}; // by character id
+constexpr u32 TexHeader = 0xEC;
+
+// One file of an LGP archive: 12 bytes of creator, u32 count, then per file name[20], u32 offset, 3 bytes; at the offset name[20], u32 size, data
+std::vector<u8> LgpFile(const EdenDsmodHostApi& h, const std::string& want) {
+    const auto read = [&](u64 at, void* out, std::size_t n) { return h.read_romfs(h.userdata, MenuLgp, at, out, n) == n; };
+    u8 head[16];
+    if (!read(0, head, sizeof(head)))
+        return {};
+    const u32 count = dsmod_sdk::Le32(head + 12);
+    if (!count || count > 4096)
+        return {};
+    std::vector<u8> toc(std::size_t(count) * 27);
+    if (!read(16, toc.data(), toc.size()))
+        return {};
+    for (u32 i = 0; i < count; ++i) {
+        const u8* e = toc.data() + std::size_t(i) * 27;
+        const char* name = reinterpret_cast<const char*>(e);
+        if (std::string_view(name, strnlen(name, 20)) != want)
+            continue;
+        const u32 at = dsmod_sdk::Le32(e + 20);
+        u8 file[24];
+        if (!read(at, file, sizeof(file)))
+            return {};
+        const u32 size = dsmod_sdk::Le32(file + 20);
+        if (size < TexHeader || size > 8 * 1024 * 1024)
+            return {};
+        std::vector<u8> data(size);
+        return read(u64(at) + 24, data.data(), size) ? data : std::vector<u8>{};
+    }
+    return {};
+}
+
+// A TEX with one 256-colour palette (BGRA), cut to its top left w/256 x h/256, as RGBA. glow: the brightness becomes the alpha, so black shows the page.
+bool Picture(const std::vector<u8>& t, u32 w256, u32 h256, bool glow, std::vector<u8>& out, u32& w, u32& h) {
+    if (t.size() < TexHeader)
+        return false;
+    const auto field = [&](int i) { return dsmod_sdk::Le32(t.data() + i * 4); };
+    const u32 tw = field(15), th = field(16), colours = field(22);
+    if (field(0) != 1 || !tw || !th || tw > 2048 || th > 2048 || !field(19) || colours != 256 ||
+        t.size() < TexHeader + colours * 4 + std::size_t(tw) * th)
+        return false;
+    const u8* pal = t.data() + TexHeader;
+    const u8* px = pal + colours * 4;
+    w = tw * w256 / 256;
+    h = th * h256 / 256;
+    if (!w || !h)
+        return false;
+    out.resize(std::size_t(w) * h * 4);
+    u8* o = out.data();
+    for (u32 y = 0; y < h; ++y)
+        for (u32 x = 0; x < w; ++x, o += 4) {
+            const u8* c = pal + px[std::size_t(y) * tw + x] * 4;
+            const u32 a = glow ? std::max({c[0], c[1], c[2]}) : 255;
+            for (int i = 0; i < 3; ++i)
+                o[i] = a ? u8(c[2 - i] * 255u / a) : 0;
+            o[3] = u8(a);
+        }
+    return true;
+}
+
+// Keys: "module:face/<character id>" and "module:title"
+EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void* to, EdenDsmodImageSink sink) {
+    try {
+        if (!h || !key || !sink || !h->read_romfs)
+            return EDEN_DSMOD_FALSE;
+        const std::string_view k{key};
+        constexpr std::string_view Face = "module:face/";
+        const bool title = k == "module:title";
+        std::string name = "buster";
+        if (!title) {
+            if (!k.starts_with(Face))
+                return EDEN_DSMOD_FALSE;
+            u32 id = 0;
+            const std::string_view n = k.substr(Face.size());
+            if (n.empty() || n.size() > 2)
+                return EDEN_DSMOD_FALSE;
+            for (const char c : n) {
+                if (c < '0' || c > '9')
+                    return EDEN_DSMOD_FALSE;
+                id = id * 10 + u32(c - '0');
+            }
+            if (id >= std::size(Faces))
+                return EDEN_DSMOD_FALSE;
+            name = Faces[id];
+        }
+        std::vector<u8> out;
+        u32 w = 0, height = 0;
+        // A face is 84x96 of 128x128, the sword 150x150 of 256x256
+        const auto tex = LgpFile(*h, name + ".tex");
+        if (!(title ? Picture(tex, 150, 150, true, out, w, height) : Picture(tex, 168, 192, false, out, w, height)))
+            return EDEN_DSMOD_FALSE;
+        sink(to, w, height, out.data(), out.size());
+        return EDEN_DSMOD_TRUE;
+    } catch (...) { // out of memory
+        return EDEN_DSMOD_FALSE;
+    }
+}
+void Configure(void*, const EdenDsmodHostExtensions*) {}
+EdenDsmodBool OnAction(void*, const char*, int64_t) { return EDEN_DSMOD_FALSE; }
+
 struct Member {
     bool on = false;
+    int face = 0;
     std::string name;
     int level = 0, hp = 0, hp_max = 0, mp = 0, mp_max = 0;
 };
@@ -125,6 +233,7 @@ private:
             return false;
         for (int i = 0; i < 3; ++i) {
             u8 id = ids[i];
+            const int face = id;
             if (id == 9 || id == 10)
                 id -= 3; // young Cloud and Sephiroth use Cait Sith's and Vincent's records
             if (id > 8)
@@ -134,6 +243,7 @@ private:
                 return false;
             Member m;
             m.on = true;
+            m.face = face;
             m.level = r[1];
             m.name = Text(r + 0x10, 12);
             m.hp = dsmod_sdk::Le16(r + 0x2C);
@@ -184,6 +294,9 @@ private:
             num(key("on"), m.on);
             num(key("empty"), !m.on);
             h.publish_text(h.userdata, key("name"), m.name.c_str());
+            char face[24];
+            std::snprintf(face, sizeof(face), "module:face/%d", m.face);
+            h.publish_text(h.userdata, key("face"), m.on ? face : "");
             num(key("lv"), m.level);
             num(key("hp"), m.hp);
             num(key("hpmax"), m.hp_max);
@@ -229,6 +342,9 @@ void Sample(void* p, const EdenDsmodHostApi* h) {
 void Tick(void*, const EdenDsmodHostApi*) {}
 
 const EdenDsmodModuleApi Api{EDEN_DSMOD_MODULE_ABI_VERSION, sizeof(EdenDsmodModuleApi), 0, EDEN_DSMOD_MODULE_ABI_HASH, TitleId,
-                             "FINAL FANTASY VII", 0, &SupportsBuild, &Create, &Destroy, &Sample, &Tick};
+                             "FINAL FANTASY VII", EDEN_DSMOD_CAP_EXTENSIONS, &SupportsBuild, &Create, &Destroy, &Sample, &Tick};
+const EdenDsmodModuleExtensions Extensions{EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
+                                           &Configure, &OnAction, &LoadImage};
 } // namespace
 DSMOD_SDK_EXPORT_MODULE(Api)
+DSMOD_SDK_EXPORT_EXTENSIONS(Extensions)

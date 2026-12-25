@@ -1,5 +1,5 @@
 // The companion on a made-up game in memory (no game data): the module in the real runtime, each page as a PNG.
-//   ff7_test <package dir> <out dir>        exit 0 when every check passed
+//   ff7_test <package dir> <out dir> [romfs dir]     exit 0 when every check passed; with the player's own romfs the pages have their art
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -89,7 +89,7 @@ void Page(PnRt* rt, const char* want, const char* when) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     const std::filesystem::path out = argv[2];
     std::filesystem::create_directories(out);
     Game g;
@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     c.build_id_hex = "8CAAD5A4E142D2B8EBC1811B5AF05125594B6839";
     c.main_base = Main; c.main_size = 0x3000000; c.panel_w = 1240; c.panel_h = 1080;
     c.memory.user = &g; c.memory.read = &Game::Read; c.memory.write = &Game::Write; c.memory.pointer_at = &Game::At;
+    c.romfs_dir = argc == 4 ? argv[3] : nullptr;
     c.log_level = 2;
     PnRt* rt = pn_rt_create(&c);
     if (!rt) { std::fprintf(stderr, "FAILED: the package did not load\n"); return 1; }

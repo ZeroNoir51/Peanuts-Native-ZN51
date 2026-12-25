@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes dualscreen/manifest.json: the pages. Placeholders for now; the art comes later."""
+"""Writes dualscreen/manifest.json: the pages. The portraits and the sword come from the player's own game (ff7_module.cpp)."""
 import json, os
 
 W, H = 1240, 1080
@@ -23,9 +23,9 @@ def card(i, y, h=270):
     p, on = f'p{i}.', dict(need_bind=f'p{i}.on')
     out = [dict(type='rect', rect=[20, y, W - 40, h], bg='#FF0A0F2C', color='#FF2A3668', frame=3, need_bind=p + 'empty')]
     out += panel(20, y, W - 40, h, **on)
-    # the portrait's place
-    out += [dict(type='rect', rect=[45, y + 25, 190, h - 50], bg='#FF0B1138', color=DIM, frame=2, **on),
-            label(140, y + h // 2 - 22, 'PORTRAIT', 3, DIM, align='center', **on)]
+    # the portrait, over its empty frame while it loads
+    out += [dict(type='rect', rect=[43, y + 23, 194, h - 46], bg='#FF0B1138', color=EDGE, frame=2, **on),
+            dict(type='image', rect=[45, y + 25, 190, h - 50], src_bind=p + 'face', **on)]
     out += [label(275, y + 26, bind_text=p + 'name', scale=7, **on),
             label(1050, y + 36, 'LV', 5, DIM, align='right', **on),
             dict(type='value', rect=[1185, y + 26, 0, 0], bind=p + 'lv', text_scale=7, color=TEXT, align='right', **on)]
@@ -41,10 +41,10 @@ def card(i, y, h=270):
 
 
 waiting = [
-    label(W // 2, 380, 'FINAL FANTASY VII', 11, align='center'),
-    dict(type='rect', rect=[320, 510, 600, 4], bg=DIM, frame=0, color='#00000000'),
-    label(W // 2, 550, 'Load a save to see your party', 4, DIM, align='center'),
-    label(W // 2, 960, bind_text='module_error_message', scale=3, color='#FFFF8080', align='center', need_bind='module_error',
+    dict(type='image', rect=[250, 30, 740, 740], src='module:title'),
+    label(W // 2, 770, 'FINAL FANTASY VII', 11, align='center'),
+    label(W // 2, 900, 'Load a save to see your party', 4, DIM, align='center'),
+    label(W // 2, 970, bind_text='module_error_message', scale=3, color='#FFFF8080', align='center', need_bind='module_error',
           wrap_width=1100, max_lines=3),
 ]
 party = panel(20, 20, W - 40, 180) + [

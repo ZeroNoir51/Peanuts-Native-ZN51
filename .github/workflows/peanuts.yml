@@ -23,6 +23,7 @@ defaults:
 jobs:
   checks:
     name: Peanuts tests and checks
+    if: github.repository == 'igawa6/peanuts-native'   # zn51: the official repository's checks; the fork runs none (each push to main mailed a failure)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -68,7 +69,7 @@ jobs:
   # rules (PEANUTS: check-publish.sh: no AI attribution in its commits, no private data in the files it changes).
   pr-checks:
     name: What this pull request makes fail
-    if: github.event_name == 'pull_request' && (github.base_ref == 'dev' || startsWith(github.base_ref, 'dev-0.1'))
+    if: github.repository == 'igawa6/peanuts-native' && github.event_name == 'pull_request' && (github.base_ref == 'dev' || startsWith(github.base_ref, 'dev-0.1'))   # zn51: not in the fork
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

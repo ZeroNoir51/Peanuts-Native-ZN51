@@ -28,6 +28,7 @@ defaults:
 jobs:
   fuzz:
     name: Fuzz the file parsers
+    if: github.repository == 'igawa6/peanuts-native'   # zn51: nightly in the official repository only; the fork runs none
     runs-on: ubuntu-24.04   # atheris ships Linux wheels; the parsers are pure Python
     timeout-minutes: 15
     steps:

@@ -77,6 +77,11 @@ class SharedInstaller(unittest.TestCase):
         self.assertRegex(cat, r'try \{ out\.putAll\(fetchVersions\(ZN51_RELEASES, ZN51_NAMES\)\); \}[^\n]*\n\s*catch \(IOException e\)')
         self.assertIn('--latest=false', read(REPO / '.github/workflows/zn51-companion.yml'))
 
+    def test_menu_row_with_a_code_mod(self):
+        """The in-game Companion row finds the package beside the normal pack when a mod's build runs, as the runtime does"""
+        b = body(read(PKG / 'Companion.java'), 'private static boolean companionInstalled(')
+        self.assertIn('ModdedBuild.normalPackBeside(', b)
+
     def test_runtime_is_the_installer_s(self):
         self.assertIn('RUNTIME_VERSION, allowOlder)', read(PKG / 'Installer.java'))
 

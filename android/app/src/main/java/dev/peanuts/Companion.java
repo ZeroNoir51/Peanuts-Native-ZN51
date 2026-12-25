@@ -74,7 +74,10 @@ public final class Companion {
     private static boolean companionInstalled(Activity game, String id) {
         String pack = game.getIntent().getStringExtra("pack");
         java.io.File parent = pack == null ? null : new java.io.File(pack).getAbsoluteFile().getParentFile();
-        return parent != null && CompanionSection.packageFor(new java.io.File(parent, "peanuts"), id) != null;
+        if (parent != null && CompanionSection.packageFor(new java.io.File(parent, "peanuts"), id) != null) return true;
+        // zn51: a code-mod build in the build folder (<title>/mod-<hash>/pack): its companion is beside the normal pack, as peanuts.c rt_find_package reads it
+        java.io.File normal = pack == null ? null : dev.peanuts.build.ModdedBuild.normalPackBeside(new java.io.File(pack).getAbsoluteFile());
+        return normal != null && CompanionSection.packageFor(new java.io.File(normal.getParentFile(), "peanuts"), id) != null;
     }
 
     /** No companion after all: the game's cover if Settings keep one, else the display goes back to Android */

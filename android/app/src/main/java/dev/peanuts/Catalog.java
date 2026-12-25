@@ -26,6 +26,9 @@ import java.util.regex.Pattern;
 public final class Catalog {
     public static final String RELEASES = "https://api.github.com/repos/igawa6/eden-duo-companions/releases?per_page=100";
     public static final String NAMES = "https://raw.githubusercontent.com/igawa6/eden-duo-companions/main/catalog.json";
+    // zn51: the fork's own companions (zn51/companion-*), releases tagged companion-<name>-<version>; its APK releases hold no companion asset and give nothing here
+    public static final String ZN51_RELEASES = "https://api.github.com/repos/ZeroNoir51/Peanuts-Native-ZN51/releases?per_page=100";
+    public static final String ZN51_NAMES = "https://raw.githubusercontent.com/ZeroNoir51/Peanuts-Native-ZN51/main/zn51/companions.json";
     private static final Pattern ASSET = CompanionFile.ASSET;   // one rule for the catalog's asset names and a picked file's name
     private static final Pattern SHA256_DIGEST = Pattern.compile("sha256:([0-9A-Fa-f]{64})");
 
@@ -50,14 +53,21 @@ public final class Catalog {
 
     /** Every release of every title with a companion, newest first per title (dev.peanuts.ui.CompanionVersions' version history); network, call off the main thread */
     public static Map<String, List<Item>> fetchVersions() throws IOException {
+        Map<String, List<Item>> out = fetchVersions(RELEASES, NAMES);
+        try { out.putAll(fetchVersions(ZN51_RELEASES, ZN51_NAMES)); }   // zn51: a title in both has the fork's; the fork not answering leaves the others as they are
+        catch (IOException e) { android.util.Log.w(Companion.TAG, "catalog zn51: " + e); }
+        return out;
+    }
+
+    static Map<String, List<Item>> fetchVersions(String releases, String namesUrl) throws IOException {
         Map<String, String> names = new HashMap<>();
         try {
-            JSONArray a = new JSONArray(get(NAMES));
+            JSONArray a = new JSONArray(get(namesUrl));
             for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); names.put(o.optString("titleId").toUpperCase(Locale.ROOT), o.optString("name")); }
         } catch (Exception e) { android.util.Log.w(Companion.TAG, "catalog names: " + e); }
         Map<String, List<Item>> out = new LinkedHashMap<>();
         try {
-            for (JSONObject r : allReleases()) {   // every page, newest first
+            for (JSONObject r : allReleases(releases)) {   // every page, newest first
                 if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue;
                 JSONArray assets = r.optJSONArray("assets");
                 if (assets == null) continue;
@@ -93,10 +103,10 @@ public final class Catalog {
     /** Every release across every page of the Releases API, following the "Link: ...; rel=\"next\"" header rather than relying on per_page=100 holding everything
      * forever (today's 46 releases fit in one page; this stops silently dropping the oldest ones once that is no longer true). Capped at 20 pages (2000
      * releases) against a malformed/looping Link header. */
-    private static List<JSONObject> allReleases() throws IOException {
+    private static List<JSONObject> allReleases(String first) throws IOException {
         List<JSONObject> out = new ArrayList<>();
         try {
-            String url = RELEASES;
+            String url = first;
             for (int page = 0; url != null && page < 20; page++) {
                 String[] next = new String[1];
                 JSONArray a = new JSONArray(getPage(url, next));

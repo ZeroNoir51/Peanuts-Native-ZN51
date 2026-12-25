@@ -70,6 +70,13 @@ class SharedInstaller(unittest.TestCase):
         self.assertIn('return CompanionFile.compareVersions(a, b);', cat)
         self.assertNotIn('Integer.parseInt', cat)
 
+    def test_zn51_catalog(self):
+        """The fork's companions are a second source: its failure never hides the others"""
+        cat = read(PKG / 'Catalog.java')
+        self.assertIn('repos/ZeroNoir51/Peanuts-Native-ZN51/releases', cat)
+        self.assertRegex(cat, r'try \{ out\.putAll\(fetchVersions\(ZN51_RELEASES, ZN51_NAMES\)\); \}[^\n]*\n\s*catch \(IOException e\)')
+        self.assertIn('--latest=false', read(REPO / '.github/workflows/zn51-companion.yml'))
+
     def test_runtime_is_the_installer_s(self):
         self.assertIn('RUNTIME_VERSION, allowOlder)', read(PKG / 'Installer.java'))
 

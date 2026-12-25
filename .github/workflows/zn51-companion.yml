@@ -1,0 +1,41 @@
+# zn51: publishes a dual-screen companion from the companion-drop branch, as zn51-release.yml does an APK. The session pushes the .dsmod.zip with
+# release/TAG (companion-<name>-<version>), TARGET, SHA256 and NOTES.md; this job checks it and makes the release, never as the latest one (that is the
+# app's). The app lists it in its companion catalog (Catalog.ZN51_RELEASES).
+name: zn51 companion
+on:
+  push:
+    branches: [companion-drop]
+permissions:
+  contents: write
+concurrency:
+  group: zn51-companion
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: companion-drop
+      - name: Check the companion
+        run: |
+          set -euo pipefail
+          tag=$(tr -d ' \r\n' < release/TAG)
+          echo "$tag" | grep -Eq '^companion-[a-z0-9]+-[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad tag: $tag"; exit 1; }
+          zip=$(cd release && ls *.dsmod.zip)
+          echo "$zip" | grep -Eq '^[0-9A-F]{16}-[A-Za-z0-9]+-[0-9]+\.[0-9]+\.[0-9]+\.dsmod\.zip$' || { echo "bad name: $zip"; exit 1; }
+          [ "${tag##*-}" = "$(echo "$zip" | sed -E 's/.*-([0-9.]+)\.dsmod\.zip$/\1/')" ] || { echo "$tag and $zip differ in version"; exit 1; }
+          want=$(tr -d ' \r\n' < release/SHA256)
+          got=$(sha256sum "release/$zip" | cut -d' ' -f1)
+          [ "$want" = "$got" ] || { echo "SHA-256 $got, expected $want"; exit 1; }
+          { echo "TAG=$tag"; echo "ZIP=$zip"; echo "TARGET=$(tr -d ' \r\n' < release/TARGET)"; } >> "$GITHUB_ENV"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already exists"; exit 1; fi
+          gh release create "$TAG" "release/$ZIP" --target "$TARGET" --title "$TAG" --notes-file release/NOTES.md --latest=false
+      - name: Delete companion-drop
+        if: success()
+        run: git push origin --delete companion-drop

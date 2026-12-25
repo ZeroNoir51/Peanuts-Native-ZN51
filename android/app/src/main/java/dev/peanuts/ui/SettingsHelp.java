@@ -41,7 +41,7 @@ public final class SettingsHelp {
         put(m, "Played", "The time you played every game in this app, counted only while a game runs. Each game's own time is on its page and on the second screen's card.", null);
         put(m, "Only while charging", "A new build starts only while the phone charges. A build that runs goes on when the phone is unplugged; the next one waits for the charger.", "Off");
         put(m, "Overnight", "New builds start only from 23:00 to 7:00. A build that runs at 7:00 goes on; the next one waits for the night. On Android 14 and newer it asks once for Alarms & reminders, so the builds start on time.", "Off");
-        put(m, "Cloud saves", "Each game's save is checked against your seedbox (SFTP, with this app's own key) before it starts from this app and uploaded after it closes. When both changed you choose which one to keep. The server keeps the last 10 saves of each game.", "Off");   // zn51
+        put(m, "Cloud saves", "Each game's save is checked against your seedbox (SFTP, with your password or this app's own key) before it starts from this app and uploaded after it closes. When both changed you choose which one to keep. The server keeps the last 10 saves of each game.", "Off");   // zn51
         put(m, "Ignore PCs", "A builder on a computer connected over adb can show on Home what it does for this device and the games it can bring. On, the app leaves what the computer writes unread until you turn it off again. Commands over adb still work.", "Off");
         // Console
         put(m, "Keys", "Your console's prod.keys. The app needs them to read inside NSP and XCI files and to build a game. They stay inside the app.", null);

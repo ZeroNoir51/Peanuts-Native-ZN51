@@ -10,7 +10,9 @@ import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -23,9 +25,9 @@ import dev.peanuts.ui.Popups;
 import dev.peanuts.ui.Sheet;
 
 /**
- * The login is the app's own key (CloudKey) and nothing else: no password is asked or kept. The public key is shown to copy into the server's
- * ~/.ssh/authorized_keys (on ultra.cc: the SSH key page of the control panel, or the file itself). The first test shows the server's key fingerprint to
- * accept; from then on a server with another key is refused until it is accepted again here.
+ * Two logins: the user's password (the default), kept sealed with a Keystore key (CloudSecret) and never shown again; or the app's own key (CloudKey),
+ * whose public half is shown to copy into the server's ~/.ssh/authorized_keys. Either way the first test shows the server's key fingerprint to accept
+ * (before any password is sent); from then on a server with another key is refused until it is accepted again here.
  */
 public final class CloudSettings {
     private CloudSettings() {}
@@ -42,8 +44,10 @@ public final class CloudSettings {
 
     static String value(Context c) {
         if (!CloudPrefs.on(c)) return "Off";
+        if (CloudPrefs.refused(c)) return "The server refused the login: check the user and the password, then Test";
         if (CloudPrefs.host(c).isEmpty() || CloudPrefs.user(c).isEmpty()) return "On, no server set";
-        String who = "Seedbox: " + CloudPrefs.user(c) + "@" + CloudPrefs.host(c);
+        String who = "Seedbox: " + CloudPrefs.user(c) + "@" + CloudPrefs.host(c) + (CloudPrefs.usesKey(c) ? " (key)" : "");
+        if (!CloudPrefs.usesKey(c) && !CloudPrefs.hasPassword(c)) return who + " (no password saved)";
         return CloudPrefs.hostKey(c) == null ? who + " (test the connection to accept it)" : who;
     }
 
@@ -60,15 +64,36 @@ public final class CloudSettings {
         EditText host = field(a, box, "Server", CloudPrefs.host(a), "e.g. myname.server.usbx.me", InputType.TYPE_TEXT_VARIATION_URI);
         EditText port = field(a, box, "SSH port", Integer.toString(CloudPrefs.port(a)), "22", InputType.TYPE_CLASS_NUMBER);
         EditText user = field(a, box, "User", CloudPrefs.user(a), "your seedbox user", InputType.TYPE_TEXT_VARIATION_NORMAL);
+        box.group(label(a, "Login"));
+        LinearLayout pwBox = new LinearLayout(a), keyBox = new LinearLayout(a);
+        pwBox.setOrientation(LinearLayout.VERTICAL);
+        keyBox.setOrientation(LinearLayout.VERTICAL);
+        boolean[] useKey = {CloudPrefs.usesKey(a)};
+        Runnable shown = () -> { pwBox.setVisibility(useKey[0] ? View.GONE : View.VISIBLE); keyBox.setVisibility(useKey[0] ? View.VISIBLE : View.GONE); };
+        box.under(Sheet.tabs(a, new String[] {"Password", "Key"}, useKey[0] ? 1 : 0, i -> { useKey[0] = i == 1; shown.run(); }));
+        EditText password = new EditText(a);
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setHint(CloudPrefs.hasPassword(a) ? "Saved (type to change it)" : "your seedbox password");
+        password.setContentDescription("Password");
+        pwBox.addView(password, PUi.fill());
+        TextView pwNote = PUi.small(a, "Sent only inside the encrypted SSH connection, and only to the server you accepted. Kept on this device encrypted with a Keystore key, never shown again.");
+        pwNote.setPadding(0, PUi.dp(a, 6), 0, 0);
+        pwBox.addView(pwNote, PUi.fill());
+        box.under(pwBox);
+        box.under(keyBox);
         EditText folder = field(a, box, "Folder", CloudPrefs.folder(a), CloudPrefs.DEFAULT_FOLDER, InputType.TYPE_TEXT_VARIATION_URI);
         box.note("The folder is in the user's home, outside media/, so Plex and qBittorrent never touch it.");
 
-        box.group(label(a, "This app's key"));
         TextView pub = PUi.small(a, "Making the key…");
         pub.setTypeface(Typeface.MONOSPACE);
         pub.setTextIsSelectable(true);
-        box.under(pub);
-        box.note("Add this line to ~/.ssh/authorized_keys on the server. It is a public key: safe to copy. Its private half stays in this device's Keystore.");
+        keyBox.addView(PUi.section(a, "This app's key"), PUi.fill());
+        keyBox.addView(pub, PUi.fill());
+        TextView keyNote = PUi.small(a, "Tap to copy, then add this line to ~/.ssh/authorized_keys on the server. It is a public key: safe to copy. Its private half stays in this device's Keystore.");
+        keyNote.setPadding(0, PUi.dp(a, 6), 0, 0);
+        keyBox.addView(keyNote, PUi.fill());
+        shown.run();
         TextView server = PUi.small(a, hostLine(a));
         box.group(label(a, "Server's key"));
         box.under(server);
@@ -88,6 +113,12 @@ public final class CloudSettings {
             String f = folder.getText().toString().trim().replaceAll("^/+|/+$", "");
             CloudPrefs.server(a, host.getText().toString().trim(), p <= 0 || p > 65535 ? 22 : p, user.getText().toString().trim(), f.isEmpty() ? CloudPrefs.DEFAULT_FOLDER : f);
             CloudPrefs.on(a, on.isChecked());
+            CloudPrefs.usesKey(a, useKey[0]);
+            String pw = password.getText().toString();
+            if (!pw.isEmpty()) {
+                try { CloudPrefs.password(a, pw); password.setText(""); password.setHint("Saved (type to change it)"); }
+                catch (IOException e) { Popups.warning(a, e.getMessage(), "cloud"); }
+            }
             server.setText(hostLine(a));
             refreshRow(a);
         };
@@ -116,6 +147,8 @@ public final class CloudSettings {
     /** Logs in and lists the folder; an unknown server key is shown to accept, then tried again */
     private static void test(Activity a, TextView server) {
         if (CloudPrefs.host(a).isEmpty() || CloudPrefs.user(a).isEmpty()) { Popups.warning(a, "Set the server and the user first.", "cloud"); return; }
+        if (!CloudPrefs.usesKey(a) && !CloudPrefs.hasPassword(a)) { Popups.warning(a, "Type the password first.", "cloud"); return; }
+        CloudPrefs.refused(a, false);   // the player asked: one try
         AlertDialog wait = new Sheet(a).setTitle("Cloud saves").setMessage("Connecting to " + CloudPrefs.host(a) + "…").setCancelable(false).show();
         WORK.execute(() -> {
             String ok = null, bad = null; SftpRemote.UnknownHost unknown = null;

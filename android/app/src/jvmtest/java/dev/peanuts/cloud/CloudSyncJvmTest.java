@@ -80,6 +80,7 @@ public final class CloudSyncJvmTest {
         identity();
         roundTrip(new Mem(), new File(root, "mem"));
         if (args.length >= 6 && args[1].equals("sftp")) sftp(root, args[2], Integer.parseInt(args[3]), args[4], new File(args[5]));
+        if (args.length >= 8 && args[1].equals("sftp")) password(root, args[2], Integer.parseInt(args[3]), args[6], args[7]);
         System.out.println("ok " + checks);
     }
 
@@ -178,6 +179,21 @@ public final class CloudSyncJvmTest {
         r.write("saves/" + id + "/" + bad.zip, "not a zip".getBytes(StandardCharsets.UTF_8));
         fails("a zip that does not match its SHA-256", io(() -> CloudSync.download(r, id, bad, pc, wp)));
         check(pc.text("save00.ff7").equals(keep), "the save untouched after a refused download");
+    }
+
+    /** The password login: the host key still checked first, a wrong password refused in words, the right one doing the whole round trip */
+    static void password(File root, String host, int port, String user, String pw) throws Exception {
+        String base = "PeanutsNativeZN51-" + Long.toHexString(System.nanoTime());
+        String pin;
+        try { SftpRemote.open(host, port, user, null, pw, null, base).close(); throw new AssertionError("an unpinned host was accepted"); }
+        catch (SftpRemote.UnknownHost e) { pin = e.key; check(!e.changed, "password login: the unknown host shown before the password is sent"); }
+        try { SftpRemote.open(host, port, user, null, pw + "x", pin, base).close(); throw new AssertionError("a wrong password logged in"); }
+        catch (SftpRemote.UnknownHost e) { throw new AssertionError("the pinned host was refused"); }
+        catch (IOException e) { check(e.getMessage().equals("the server refused the user or the password"), "a wrong password: " + e.getMessage()); }
+        try (SftpRemote r = SftpRemote.open(host, port, user, null, pw, pin, base)) {
+            roundTrip(r, new File(root, "sftp-password"));
+        }
+        System.out.println("password-base " + base);
     }
 
     static void sftp(File root, String host, int port, String user, File authorized) throws Exception {

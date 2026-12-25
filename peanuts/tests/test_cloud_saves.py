@@ -1,7 +1,9 @@
 """zn51: cloud saves (dev.peanuts.cloud). On the JVM: which side wins (CloudSync.decide), the SSH key's signatures and authorized_keys line, and a game's save
 going up from one device and down to another with SaveStore's verified backups and restores, a conflict, an upload over a cloud save that changed meanwhile
 refused, the server's history trimmed and a damaged zip refused; then the same over SFTP against a local OpenSSH sshd (skipped without one): an unknown host
-key shown to accept, a key the server does not know refused, a host key that differs from the pin refused. The hooks are checked in the sources."""
+key shown to accept, a key the server does not know refused, a host key that differs from the pin refused; and with a password (CLOUD_TEST_PW_USER and
+CLOUD_TEST_PW_PASS name a local user that may log in with one): the host key checked before the password is sent, a wrong password tried once and refused.
+The hooks, and that the password is kept only sealed, are checked in the sources."""
 import os
 import shutil
 import socket
@@ -80,7 +82,7 @@ ListenAddress 127.0.0.1
 HostKey {d}/host_ed25519
 HostKey {d}/host_ecdsa
 AuthorizedKeysFile {d}/authorized_keys
-PasswordAuthentication no
+PasswordAuthentication yes
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 StrictModes no
@@ -100,9 +102,15 @@ Subsystem sftp internal-sftp
             user = os.environ.get('USER') or subprocess.run(['id', '-un'], capture_output=True, text=True).stdout.strip()
             home = Path(os.path.expanduser('~' + user))
             before = set(home.glob('PeanutsNativeZN51-*'))
-            self.assertGreater(self.run_test('sftp', '127.0.0.1', str(port), user, str(d / 'authorized_keys')), 100)
+            pw = [os.environ[k] for k in ('CLOUD_TEST_PW_USER', 'CLOUD_TEST_PW_PASS') if os.environ.get(k)]
+            self.assertGreater(self.run_test('sftp', '127.0.0.1', str(port), user, str(d / 'authorized_keys'), *(pw if len(pw) == 2 else [])), 100)
             for x in set(home.glob('PeanutsNativeZN51-*')) - before:
                 shutil.rmtree(x)
+            if len(pw) == 2:
+                for x in Path(os.path.expanduser('~' + pw[0])).glob('PeanutsNativeZN51-*'):
+                    shutil.rmtree(x, ignore_errors=True)
+                fails = (d / 'log').read_text().count('Failed password')
+                self.assertEqual(fails, 1, 'a wrong password is tried once, never again on its own (a seedbox may lock out repeated failures)')
         finally:
             p.terminate()
             p.wait(10)
@@ -122,13 +130,21 @@ class CloudHooks(unittest.TestCase):
 
     def test_no_secret_kept(self):
         prefs = (J / 'dev/peanuts/cloud/CloudPrefs.java').read_text()
-        self.assertNotIn('password', prefs.lower().replace('no password', ''))
+        self.assertIn('putString("password_sealed", CloudSecret.seal(plain))', prefs)
+        self.assertEqual(prefs.count('"password_sealed"'), 4, 'the password is only ever kept sealed')
+        secret = (J / 'dev/peanuts/cloud/CloudSecret.java').read_text()
+        self.assertIn('"AES/GCM/NoPadding"', secret)
+        self.assertIn('KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")', secret)
         key = (J / 'dev/peanuts/cloud/CloudKey.java').read_text()
         self.assertIn('"AndroidKeyStore"', key)
         self.assertIn('KeyProperties.PURPOSE_SIGN', key)
         remote = (J / 'dev/peanuts/cloud/SftpRemote.java').read_text()
         self.assertIn('s.setConfig("StrictHostKeyChecking", "yes");', remote)
         self.assertIn('s.setConfig("PreferredAuthentications", "publickey");', remote)
+        self.assertIn('@Override public boolean promptPassword(String message) { return false; }', remote)
+        saves = (J / 'dev/peanuts/cloud/CloudSaves.java').read_text()
+        self.assertIn('catch (SftpRemote.Refused e) { CloudPrefs.refused(c, true); throw e; }', saves)
+        self.assertIn('&& !refused(c)', prefs)
 
     def test_jsch_vendored_unmodified_list(self):
         j = REPO / 'dm/third_party/jsch'

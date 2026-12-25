@@ -8,7 +8,8 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** No password and no key here: the login is the Keystore's key (CloudKey); the server's host key pinned once accepted. */
+/** No plain password and no key here: the password is sealed with a Keystore key (CloudSecret), the login key is the Keystore's (CloudKey); the server's
+ *  host key is pinned once accepted. */
 public final class CloudPrefs {
     private CloudPrefs() {}
 
@@ -25,6 +26,23 @@ public final class CloudPrefs {
     public static String user(Context c) { return of(c).getString("user", ""); }
     public static String folder(Context c) { return of(c).getString("folder", DEFAULT_FOLDER); }
     public static String hostKey(Context c) { return of(c).getString("host_key", null); }
+
+    /** "password" (the default) or "key" */
+    public static boolean usesKey(Context c) { return "key".equals(of(c).getString("login", "password")); }
+    public static void usesKey(Context c, boolean key) { of(c).edit().putString("login", key ? "key" : "password").apply(); }
+    public static boolean hasPassword(Context c) { return of(c).getString("password_sealed", null) != null; }
+
+    /** null when none is saved */
+    static String password(Context c) throws java.io.IOException {
+        String s = of(c).getString("password_sealed", null);
+        return s == null ? null : CloudSecret.open(s);
+    }
+
+    /** empty: forgotten */
+    static void password(Context c, String plain) throws java.io.IOException {
+        if (plain == null || plain.isEmpty()) of(c).edit().remove("password_sealed").apply();
+        else of(c).edit().putString("password_sealed", CloudSecret.seal(plain)).remove("refused").apply();
+    }
     public static void hostKey(Context c, String k) { of(c).edit().putString("host_key", k).apply(); }
 
     /** host, port or user changed: the pinned host key is forgotten, as it was another server's */
@@ -32,11 +50,16 @@ public final class CloudPrefs {
         boolean other = !host.equals(host(c)) || port != port(c);
         SharedPreferences.Editor e = of(c).edit().putString("host", host).putInt("port", port).putString("user", user).putString("folder", folder);
         if (other) e.remove("host_key");
+        e.remove("refused");
         e.apply();
     }
 
     /** On, with a server and an accepted host key */
-    public static boolean ready(Context c) { return on(c) && !host(c).isEmpty() && !user(c).isEmpty() && hostKey(c) != null; }
+    public static boolean ready(Context c) { return on(c) && !host(c).isEmpty() && !user(c).isEmpty() && hostKey(c) != null && (usesKey(c) || hasPassword(c)) && !refused(c); }
+
+    /** The server refused the login: no sync tries again until Settings › Cloud saves is saved or tested (a server may lock out repeated failures) */
+    public static boolean refused(Context c) { return of(c).getBoolean("refused", false); }
+    static void refused(Context c, boolean v) { of(c).edit().putBoolean("refused", v).apply(); }
 
     // ---- a game's state here
 

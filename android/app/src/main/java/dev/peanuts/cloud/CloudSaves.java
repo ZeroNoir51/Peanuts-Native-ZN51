@@ -287,6 +287,7 @@ public final class CloudSaves {
         String last = CloudPrefs.last(c, id), err = CloudPrefs.error(c, id), doing = busy.get(id);
         boolean changedHere = local != null && !local.equals(last);
         if (!CloudPrefs.on(c)) text = "☁ Cloud save: off";
+        else if (CloudPrefs.refused(c)) text = "☁ Not synced: the server refused the login. Check it in Settings › Cloud saves";
         else if (!CloudPrefs.ready(c)) text = "☁ Cloud save: not set up (Settings › Cloud saves)";
         else if (doing != null) text = "☁ Cloud save: " + doing.toLowerCase(Locale.ROOT) + "…";
         else if (CloudPrefs.conflict(c, id)) text = "☁ Not synced: this device and the cloud both changed. Tap to choose";
@@ -327,7 +328,15 @@ public final class CloudSaves {
     // ---- shared
 
     static SftpRemote open(Context c) throws IOException {
-        return SftpRemote.open(CloudPrefs.host(c), CloudPrefs.port(c), CloudPrefs.user(c), CloudKey.identity(c), CloudPrefs.hostKey(c), CloudPrefs.folder(c));
+        try { return connect(c); }
+        catch (SftpRemote.Refused e) { CloudPrefs.refused(c, true); throw e; }
+    }
+
+    private static SftpRemote connect(Context c) throws IOException {
+        if (CloudPrefs.usesKey(c)) return SftpRemote.open(CloudPrefs.host(c), CloudPrefs.port(c), CloudPrefs.user(c), CloudKey.identity(c), null, CloudPrefs.hostKey(c), CloudPrefs.folder(c));
+        String pw = CloudPrefs.password(c);
+        if (pw == null) throw new IOException("no password is saved: type it in Settings › Cloud saves");
+        return SftpRemote.open(CloudPrefs.host(c), CloudPrefs.port(c), CloudPrefs.user(c), null, pw, CloudPrefs.hostKey(c), CloudPrefs.folder(c));
     }
 
     static File work(Context c, String id) { return new File(c.getCacheDir(), "cloud/" + id); }

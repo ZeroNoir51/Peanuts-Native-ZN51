@@ -10,6 +10,7 @@ import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SftpException;
+import com.jcraft.jsch.UIKeyboardInteractive;
 import com.jcraft.jsch.UserInfo;
 
 import java.io.ByteArrayInputStream;
@@ -26,8 +27,8 @@ import java.util.List;
 import java.util.Vector;
 
 /**
- * One SSH session with an SFTP channel, rooted at base (relative to the login's home unless it starts with /). The login is the key alone (publickey: no
- * password is ever sent or kept). The server's host key must be the pinned one: an unknown key fails with {@link UnknownHost} carrying the key the server
+ * One SSH session with an SFTP channel, rooted at base (relative to the login's home unless it starts with /). The login is the key alone (publickey), or
+ * the user's password (password, then keyboard-interactive), sent inside the encrypted SSH connection and only after the host key checked. The server's host key must be the pinned one: an unknown key fails with {@link UnknownHost} carrying the key the server
  * showed, which Settings shows as a fingerprint for the player to accept (the pin), and a key that differs from the pin fails the same way and is never
  * accepted silently.
  */
@@ -51,6 +52,11 @@ public final class SftpRemote implements CloudSync.Remote, AutoCloseable {
         public String fingerprint() { return fingerprintOf(key); }
     }
 
+    /** The server refused the login (the password or the key): nothing retries it by itself, a server may lock out repeated failures */
+    public static final class Refused extends IOException {
+        Refused(String why, Throwable cause) { super(why, cause); }
+    }
+
     /** A pinned host key ("type base64") as ssh-keygen -l shows it */
     public static String fingerprintOf(String key) {
         int sp = key == null ? -1 : key.indexOf(' ');
@@ -58,19 +64,29 @@ public final class SftpRemote implements CloudSync.Remote, AutoCloseable {
     }
 
     public static SftpRemote open(String host, int port, String user, Identity id, String pinnedHostKey, String base) throws IOException {
+        return open(host, port, user, id, null, pinnedHostKey, base);
+    }
+
+    /** password: log in with it instead of the key (id then unused, may be null) */
+    public static SftpRemote open(String host, int port, String user, Identity id, String password, String pinnedHostKey, String base) throws IOException {
         JSch j = new JSch();
         Pin pin = new Pin(pinnedHostKey);
         j.setHostKeyRepository(pin);
         Session s = null;
         try {
-            j.addIdentity(id, null);
+            if (password == null) j.addIdentity(id, null);
             s = j.getSession(user, host, port);
             s.setConfig("StrictHostKeyChecking", "yes");
-            s.setConfig("PreferredAuthentications", "publickey");
-            s.setConfig("PubkeyAcceptedAlgorithms", EcIdentity.ALG);
+            if (password == null) {
+                s.setConfig("PreferredAuthentications", "publickey");
+                s.setConfig("PubkeyAcceptedAlgorithms", EcIdentity.ALG);
+            } else {
+                s.setConfig("PreferredAuthentications", "password,keyboard-interactive");
+                s.setPassword(password);
+            }
             s.setConfig("server_host_key", "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256");   // no ssh-ed25519: Android's JSch (the base classes) cannot check it
             s.setConfig("kex", "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256");
-            s.setUserInfo(new NoPrompt());
+            s.setUserInfo(new NoPrompt(password));
             s.setTimeout(IO_MS);
             s.connect(CONNECT_MS);
             ChannelSftp c = (ChannelSftp) s.openChannel("sftp");
@@ -79,7 +95,9 @@ public final class SftpRemote implements CloudSync.Remote, AutoCloseable {
         } catch (JSchException e) {
             if (s != null) s.disconnect();
             if (pin.seen != null && pin.verdict != HostKeyRepository.OK) throw new UnknownHost(pin.seen, pin.verdict == HostKeyRepository.CHANGED);
-            throw new IOException(words(e), e);
+            String m = e.getMessage() == null ? "" : e.getMessage();
+            if (m.contains("Auth fail") || m.contains("Auth cancel") || m.contains("Too many authentication failures")) throw new Refused(words(e, password != null), e);
+            throw new IOException(words(e, password != null), e);
         }
     }
 
@@ -174,8 +192,9 @@ public final class SftpRemote implements CloudSync.Remote, AutoCloseable {
         return new IOException("the server could not " + what + ": " + why, e);
     }
 
-    static String words(JSchException e) {
+    static String words(JSchException e, boolean password) {
         String m = e.getMessage() == null ? "" : e.getMessage();
+        if (password && (m.contains("Auth fail") || m.contains("Auth cancel"))) return "the server refused the user or the password";
         if (m.contains("Auth fail") || m.contains("Auth cancel")) return "the server refused the key: add the public key from Settings › Cloud saves to ~/.ssh/authorized_keys on the server";
         if (m.contains("timeout") || m.contains("timed out")) return "the server did not answer in time";
         if (m.contains("UnknownHost") || m.contains("No address")) return "the server's name could not be found";
@@ -208,11 +227,23 @@ public final class SftpRemote implements CloudSync.Remote, AutoCloseable {
         @Override public HostKey[] getHostKey(String host, String type) { return new HostKey[0]; }
     }
 
-    /** Never asks: no password, no passphrase, and an unknown host key refused (StrictHostKeyChecking yes) */
-    static final class NoPrompt implements UserInfo {
+    /** Never asks anyone: the password given (or none), no passphrase, and an unknown host key refused (StrictHostKeyChecking yes) */
+    static final class NoPrompt implements UserInfo, UIKeyboardInteractive {
+        private final String password;
+        private boolean answered;
+
+        NoPrompt(String password) { this.password = password; }
+
         @Override public String getPassphrase() { return null; }
-        @Override public String getPassword() { return null; }
-        @Override public boolean promptPassword(String message) { return false; }
+        @Override public String getPassword() { return password; }
+        @Override public boolean promptPassword(String message) { return false; }   // the session's password was tried once already: never again on this connection (fail2ban)
+
+        /** keyboard-interactive: the password, once, for a single hidden prompt (a server that asks more, such as a second factor, is refused) */
+        @Override public String[] promptKeyboardInteractive(String destination, String name, String instruction, String[] prompt, boolean[] echo) {
+            if (password == null || answered || prompt.length != 1 || echo[0]) return null;
+            answered = true;
+            return new String[] {password};
+        }
         @Override public boolean promptPassphrase(String message) { return false; }
         @Override public boolean promptYesNo(String message) { return false; }
         @Override public void showMessage(String message) {}

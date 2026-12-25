@@ -66,8 +66,8 @@ def calm(i):
 
 
 def fight(i):
-    """Smaller, for the menus below; with what the game's own panel shows: states, TIME, LIMIT and the barriers there are."""
-    p, y, gate, x = f'p{i}.', 72 + i * 232, dict(need_bind=f'p{i}.f'), 215
+    """Smaller, for the menus above; with what the game's own panel shows: states, TIME, LIMIT and the barriers there are."""
+    p, y, gate, x = f'p{i}.', 376 + i * 232, dict(need_bind=f'p{i}.f'), 215
     dy = y + 172
     bars = dict(need_bind=p + 'g')
     return card(i, y, gate, p + 'f.empty', 222, (150, 174), p + 'turn') + [
@@ -92,7 +92,7 @@ def fight(i):
 
 def menus():
     """What the game writes down instead of drawing (guest/panel.c), at the places the module gives: MenuX, MenuY... there."""
-    out = [dict(type='image', rect=[20, 772, 1200, 292], src_bind='menu', need_bind='menu.on')]
+    out = [dict(type='image', rect=[20, 72, 1200, 292], src_bind='menu', need_bind='menu.on')]
     at = lambda k: dict(rect=[0, 0, 0, 0], x_bind=k + '.x', y_bind=k + '.y')
     for i in range(40):
         for name, color in (('grey', '#FF8088A0'), ('cyan', '#FF60E8F0'), ('red', '#FFFF6060'), ('yellow', LOW), ('white', TEXT)):
@@ -100,7 +100,7 @@ def menus():
     for i in range(16):
         out.append(dict(type='image', src_bind=f'i{i}.src', src_hold=False, need_bind=f'i{i}.on', **{**at(f'i{i}'), 'rect': [0, 0, 180, 60]}))
     out.append(dict(type='rect', bg='#FFB8C0D8', color='#FF585C68', frame=2, need_bind='scroll', **{**at('scroll'), 'rect': [0, 0, 14, 45]}))
-    out.append(dict(type='image', src='module:icon/448_16_48_26_1', need_bind='hand', **{**at('hand'), 'rect': [0, 0, 180, 60]}))
+    out.append(dict(type='image', src='module:icon/448_16_48_26_1', need_bind='hand', **{**at('hand'), 'rect': [0, 0, 120, 40]}))
     return out
 
 

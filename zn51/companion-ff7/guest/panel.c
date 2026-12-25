@@ -28,7 +28,9 @@ struct Frame {
     s16 x, y;
     u32 pad;
     struct Record records[Most];
+    u8 rest[0x30]; // the module finds the second frame 0x1800 after the first
 };
+_Static_assert(sizeof(struct Frame) == 0x1800, "MailFrameSize in ff7_module.cpp");
 struct Mailbox {
     u32 countdown, mask; // the module's
     u32 frames;          // finished ones; the last is in frame[(frames - 1) & 1]
@@ -36,6 +38,7 @@ struct Mailbox {
     u8 pad[0x1000 - 16];
     struct Frame frame[2];
 };
+_Static_assert(sizeof(struct Mailbox) == 0x4000, "the plan's mailbox");
 enum { Text = 1, Letter, Number, Icon, Scroll, Glyph };
 
 extern void* main_10fc3a0(u32 x86);  // x86 address -> pointer

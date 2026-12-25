@@ -178,7 +178,7 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Check(Mail32(4) == (1u << 1 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9), "the menus are asked for, the arena is not");
     { Frame f; commands(f); f.Send(106, 350); }
     Shot(rt, out / "7-commands.png");
-    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) > 500, "the commands are on the page");
+    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) > 500, "the commands are on the page");
     Window(g, 5, true, {{70, 344, 470, 136}});
     { Frame f; commands(f); f.Scroll(5, 4, 320, 40, 515, 354, 20, 116);
       const char* names[] = {"Potion", "Hi-Potion", "Phoenix Down", "Grenade", "Ether"};
@@ -198,11 +198,11 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Shot(rt, out / "10-limit.png");
     { Frame f; f.Send(); }
     Shot(rt, out / "11-nothing-written.png");
-    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) == 0 && Pixels(0xB8C0D8, 20, 772, 1220, 1064) == 0, "windows the game drew itself show no empty boxes");
+    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) == 0 && Pixels(0xB8C0D8, 20, 72, 1220, 364) == 0, "windows the game drew itself show no empty boxes");
     Window(g, 7, false, {}); Window(g, 1, false, {});
     { Frame f; f.Send(); }
     Shot(rt, out / "12-closed.png");
-    Check(Pixels(0xFFFFFF, 20, 772, 1220, 1064) == 0, "closed menus leave nothing behind");
+    Check(Pixels(0xFFFFFF, 20, 72, 1220, 364) == 0, "closed menus leave nothing behind");
 }
 } // namespace
 

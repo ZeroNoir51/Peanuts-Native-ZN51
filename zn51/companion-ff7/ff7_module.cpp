@@ -53,9 +53,9 @@ constexpr u32 MailMask = 4, MailFrames = 8, MailFrame = 0x1000, MailFrameSize = 
 enum Kind : u8 { KindText = 1, KindLetter, KindNumber, KindIcon, KindScroll, KindGlyph };
 
 // The page's place for the menus (gen_manifest.py): the bottom of the game's 640 x 480 screen, enlarged
-constexpr int MenuX = 20, MenuY = 772, MenuHeight = 156;
+constexpr int MenuX = 20, MenuY = 72, MenuHeight = 156;
 constexpr double MenuScale = 1.875;
-constexpr int MenuTexts = 40, MenuIcons = 16, DigitWidth = 17, HandWidth = 90;
+constexpr int MenuTexts = 40, MenuIcons = 16, DigitWidth = 17, HandWidth = 62;
 
 // Mode's values (FFNx, enum ff7_game_modes)
 constexpr u16 ModeBattle = 2;
@@ -507,6 +507,11 @@ private:
                     m.texts.push_back({px(x) + 4, py(y - 3), 7, "/"});
                 continue;
             }
+            if (r[0] == KindIcon && a(0) == 16 << 16 && a(1) == (40 | 16 << 16)) { // "MP needed" is a picture whose colours not every game has
+                if (m.texts.size() < MenuTexts)
+                    m.texts.push_back({px(x), py(y - 2), 1, "MP needed"});
+                continue;
+            }
             if (r[0] == KindIcon) {
                 char key[48];
                 std::snprintf(key, sizeof(key), "module:icon/%u_%u_%u_%u_%u", (a(0) & 0xFFFF) * 2, (a(0) >> 16) * 2, (a(1) & 0xFFFF) * 2,
@@ -552,7 +557,7 @@ private:
         if (dsmod_sdk::Le32(f.data() + 4)) {
             m.hand = true;
             m.hand_x = px(s16_at(f.data() + 8));
-            m.hand_y = py(s16_at(f.data() + 10));
+            m.hand_y = py(s16_at(f.data() + 10)) + 8;
             // It points at what is right of it, and must not cover it
             const auto clear = [&, at = m.hand_x](int x, int y) {
                 if (std::abs(y - m.hand_y) < 24 && x > at && x < at + HandWidth)

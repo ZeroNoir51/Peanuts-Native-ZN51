@@ -138,13 +138,33 @@ public final class PlayTime {
         if ((id == null || ms <= 0) && runId == null) return;
         synchronized (LOCK) {
             File f = file(c), tmp = new File(f.getPath() + ".tmp");
-            try {
+            try (java.io.RandomAccessFile lock = locked(f)) {
                 Map<String, PlayLedger.Entry> m = PlayLedger.parse(read(f));
                 PlayLedger.add(m, id, ms, System.currentTimeMillis());
                 PlayLedger.lastRun(m, runId, runMs);
                 Files.write(tmp.toPath(), PlayLedger.format(m).getBytes(StandardCharsets.UTF_8));
                 Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (Exception e) { Log.w("peanuts", "PlayTime: write " + f + ": " + e); }
+        }
+    }
+
+    /** zn51: the ledger's lock between the main process ({@link #raise}) and the game's ({@link #write}); it goes when the file is closed */
+    private static java.io.RandomAccessFile locked(File f) throws java.io.IOException {
+        java.io.RandomAccessFile l = new java.io.RandomAccessFile(new File(f.getPath() + ".lock"), "rw");
+        try { l.getChannel().lock(); return l; }
+        catch (java.io.IOException | RuntimeException e) { l.close(); throw e; }
+    }
+
+    /** zn51: another device's total for the title (dev.peanuts.cloud.CloudSaves): this device's becomes it when it is less. Not on the main thread */
+    public static void raise(Context c, String titleId, long ms) throws java.io.IOException {
+        synchronized (LOCK) {
+            File f = file(c), tmp = new File(f.getPath() + ".tmp");
+            try (java.io.RandomAccessFile lock = locked(f)) {
+                Map<String, PlayLedger.Entry> m = PlayLedger.parse(read(f));
+                if (!PlayLedger.raise(m, titleId, ms)) return;
+                Files.write(tmp.toPath(), PlayLedger.format(m).getBytes(StandardCharsets.UTF_8));
+                Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
         }
     }
 

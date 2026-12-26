@@ -132,6 +132,8 @@ class CloudHooks(unittest.TestCase):
         saves = (J / 'dev/peanuts/cloud/CloudSaves.java').read_text()
         for f in ('static void versions(Activity a, String id)', 'static void summary(Activity a)', 'static void syncAll(Activity a, List<String> ids)', 'static String lastOn(Context c, String id)'):
             self.assertIn(f, saves)
+        self.assertEqual(saves.count('playTime(r, app, id);'), 5, 'the play time goes with every sync: a start, the page, Sync all, after a game (saved or not)')
+        self.assertEqual(page.count('dev.peanuts.cloud.CloudSaves.played('), 2)
         self.assertIn('CloudSaves.summary(a)', (J / 'dev/peanuts/cloud/CloudSettings.java').read_text())
 
     def test_no_secret_kept(self):

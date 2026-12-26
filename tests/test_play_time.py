@@ -47,6 +47,12 @@ public class Driver {
         PlayLedger.add(again, "0100ABC000000000", 1_000, 555);
         eq(42 * 60_000L, again.get("0100ABC000000000").lastRun, "adding keeps the last run");
         eq(0L, PlayLedger.parse("0100AAA000000000\t5\t6\n").get("0100AAA000000000").lastRun, "a v1 line (three columns) reads 0");
+        eq(false, PlayLedger.raise(again, "0100abc000000000", 121_000), "zn51: raise to the same total");
+        eq(false, PlayLedger.raise(again, "0100ABC000000000", 5), "raise never lowers");
+        eq(true, PlayLedger.raise(again, "0100abc000000000", 500_000), "raise");
+        PlayLedger.Entry up = again.get("0100ABC000000000");
+        eq(500_000L, up.ms, "raised"); eq(555L, up.last, "raise keeps last"); eq(42 * 60_000L, up.lastRun, "raise keeps the last run");
+        eq(true, PlayLedger.raise(again, "0100EEE000000000", 7), "raise of a game never played here");
         eq("<1m", PlayLedger.compact(59_999), "compact <1m");
         eq("42m", PlayLedger.compact(42 * 60_000L), "compact m");
         eq("12h05m", PlayLedger.compact(725 * 60_000L), "compact h m");

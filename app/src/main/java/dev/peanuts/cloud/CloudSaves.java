@@ -57,6 +57,7 @@ public final class CloudSaves {
     /** One start that passes the check: the start beforeStart runs after its check */
     private static final Set<String> passing = new HashSet<>();
     private static final Map<TextView, String> lines = new WeakHashMap<>();
+    private static final Map<TextView, String> playedLines = new WeakHashMap<>();
     private static boolean retrying;
 
     static String id(String titleId) { return titleId.toUpperCase(Locale.ROOT); }
@@ -137,6 +138,7 @@ public final class CloudSaves {
                         CloudPrefs.conflict(app, id, true);
                         break;
                 }
+                playTime(r, app, id);
             } catch (SftpRemote.UnknownHost e) {
                 ok = false;
                 CloudPrefs.error(app, id, e.changed ? "the server's key changed: check it in Settings › Cloud saves" : "the server is not accepted yet");
@@ -241,8 +243,14 @@ public final class CloudSaves {
     private static void upload(Context app, String id, CloudSaveStore.Files f) {
         try {
             String h = f.hash(), last = CloudPrefs.last(app, id);
-            if (h == null || h.equals(last)) { CloudPrefs.pending(app, id, false); CloudPrefs.error(app, id, null); return; }
+            if (h == null || h.equals(last)) {   // played without saving: only the play time is new
+                CloudPrefs.pending(app, id, false); CloudPrefs.error(app, id, null);
+                try (SftpRemote r = open(app)) { playTime(r, app, id); }
+                catch (IOException | RuntimeException e) { android.util.Log.w("peanuts", "cloud play time of " + id + ": " + short_(e)); }   // the next check brings it
+                return;
+            }
             try (SftpRemote r = open(app)) {
+                playTime(r, app, id);
                 CloudSync.State c = CloudSync.cloud(r, id);
                 CloudPrefs.cloud(app, id, c);
                 if (c != null && c.hash.equals(h)) CloudPrefs.synced(app, id, h, "same");
@@ -262,6 +270,32 @@ public final class CloudSaves {
             busy.remove(id);
             changed(id);
         }
+    }
+
+    // ---- the total play time
+
+    /** With each sync of a game's save, whatever became of the save: its total play time is the greater of this device's and the server's (CloudSync.playTime). A failure is only logged */
+    private static void playTime(SftpRemote r, Context app, String id) {
+        try {
+            CloudSync.playTime(r, id, new CloudSync.Played() {
+                @Override public long ms() { dev.peanuts.launch.PlayLedger.Entry e = dev.peanuts.launch.PlayTime.of(app, id); return e == null ? 0 : e.ms; }
+                @Override public void raise(long ms) throws IOException { dev.peanuts.launch.PlayTime.raise(app, id, ms); }
+            }, device(app));
+        } catch (IOException | RuntimeException e) { android.util.Log.w("peanuts", "cloud play time of " + id + ": " + short_(e)); }
+    }
+
+    /** The game page's Played line t, painted again after a sync; hidden while the game was never played */
+    public static TextView played(TextView t, String titleId) {
+        playedLines.put(t, id(titleId));
+        t.setVisibility(t.length() == 0 ? View.GONE : View.VISIBLE);
+        return t;
+    }
+
+    private static void paintPlayed(TextView t, String id) {
+        CharSequence s = dev.peanuts.launch.PlayTime.line(t.getContext(), id);
+        if (s == null) return;
+        t.setText(s);
+        t.setVisibility(View.VISIBLE);
     }
 
     // ---- the status line
@@ -332,6 +366,7 @@ public final class CloudSaves {
                     CloudPrefs.conflict(app, id, true);
                     break;
             }
+            playTime(r, app, id);
         } catch (SftpRemote.UnknownHost e) {
             CloudPrefs.error(app, id, e.changed ? "the server's key changed: check it in Settings › Cloud saves" : "the server is not accepted yet");
         } catch (IOException | RuntimeException e) {
@@ -390,6 +425,7 @@ public final class CloudSaves {
     static void changed(String id) {
         UI.post(() -> {
             for (Map.Entry<TextView, String> e : new ArrayList<>(lines.entrySet())) if (e.getValue().equals(id) && e.getKey().isAttachedToWindow()) paint(e.getKey(), id, null);
+            for (Map.Entry<TextView, String> e : new ArrayList<>(playedLines.entrySet())) if (e.getValue().equals(id) && e.getKey().isAttachedToWindow()) paintPlayed(e.getKey(), id);
         });
     }
 
@@ -405,7 +441,7 @@ public final class CloudSaves {
         if (CloudPrefs.pending(a, id)) s.append("Played since: uploads once the game has closed.\n");
         String on = lastOn(a, id);
         if (on != null) s.append(on).append('\n');
-        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. ").append(CloudSync.KEPT);
+        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. Its total play time goes along: every device gets the greatest. ").append(CloudSync.KEPT);
         new Sheet(a).setTitle("Cloud save: " + CloudSaveFind.name(a, id)).setMessage(s)
                 .setPositiveButton("Sync now", (d, w) -> syncNow(a, id))
                 .setNeutralButton("Older saves", (d, w) -> versions(a, id))
@@ -554,6 +590,7 @@ public final class CloudSaves {
                             case DOWNLOAD: CloudSync.download(r, id, p.cloud, l, work(app, id)); CloudPrefs.synced(app, id, p.cloud.hash, "down"); down++; break;
                             case CONFLICT: CloudPrefs.conflict(app, id, true); choose++; break;
                         }
+                        playTime(r, app, id);
                     } catch (IOException | RuntimeException e) {
                         CloudPrefs.error(app, id, short_(e)); skipped++;
                     } finally {

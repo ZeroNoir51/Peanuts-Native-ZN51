@@ -140,6 +140,7 @@ public final class CloudSyncJvmTest {
     }
 
     static void roundTrip(CloudSync.Remote r, File root) throws Exception {
+        playTime(r);
         String id = "0100A5B00BDC6000";
         Device odin = new Device(new File(root, "odin")), pc = new Device(new File(root, "pc"));
         File wo = new File(root, "odin/up"), wp = new File(root, "pc/up");
@@ -214,6 +215,34 @@ public final class CloudSyncJvmTest {
     }
 
     /** The password login: the host key still checked first, a wrong password refused in words, the right one doing the whole round trip */
+    static final class Time implements CloudSync.Played {
+        long ms; Time(long ms) { this.ms = ms; }
+        @Override public long ms() { return ms; }
+        @Override public void raise(long v) { if (v > ms) ms = v; }
+    }
+
+    /** Both sides end on the greater total, whichever device comes first; a damaged file on the server spreads nothing */
+    static void playTime(CloudSync.Remote r) throws IOException {
+        String id = "0100000000aa0000", path = "saves/0100000000AA0000/" + CloudSync.PLAYED;
+        Time odin = new Time(0), thor = new Time(5_000);
+        check(CloudSync.playTime(r, id, odin, "Odin") == 0 && r.read(path) == null, "never played anywhere: nothing written");
+        odin.ms = 9_000;
+        check(CloudSync.playTime(r, id, odin, "Odin\t3") == 9_000 && odin.ms == 9_000, "first total goes up");
+        check(CloudSync.playTime(r, id, thor, "Thor") == 9_000 && thor.ms == 9_000, "the lesser device takes the greater");
+        thor.ms += 2_000;
+        CloudSync.playTime(r, id, thor, "Thor"); CloudSync.playTime(r, id, odin, "Odin");
+        check(odin.ms == 11_000 && thor.ms == 11_000, "played on, then back");
+        Time fresh = new Time(0);
+        CloudSync.playTime(r, id, fresh, "Poco");
+        check(fresh.ms == 11_000, "a device that never played it");
+        for (String bad : new String[] {"", "junk", CloudSync.PLAYED_HEAD + "\nms\t99999999999999999\n", CloudSync.PLAYED_HEAD + "\nms\t-4\n", CloudSync.PLAYED_HEAD + "\nms\tx\n"}) {
+            r.write(path, bad.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            CloudSync.playTime(r, id, odin, "Odin");
+            check(odin.ms == 11_000 && CloudSync.parsePlayed(r.read(path)) == 11_000, "a damaged total is written again: " + bad);
+        }
+        check(CloudSync.cloud(r, id) == null && CloudSync.versions(r, id).isEmpty(), "a play time alone is no save");
+    }
+
     static void password(File root, String host, int port, String user, String pw) throws Exception {
         String base = "PeanutsNativeZN51-" + Long.toHexString(System.nanoTime());
         String pin;

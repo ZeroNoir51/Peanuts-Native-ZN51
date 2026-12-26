@@ -49,6 +49,16 @@ public final class PlayLedger {
         m.put(k, new Entry((old == null ? 0 : old.ms) + ms, now, old == null ? 0 : old.lastRun));
     }
 
+    /** zn51: the title's total becomes {@code ms} when it is less here (another device's total, dev.peanuts.cloud); the rest of its line stays. false: nothing changed */
+    public static boolean raise(Map<String, Entry> m, String titleId, long ms) {
+        if (titleId == null || titleId.isEmpty() || ms <= 0) return false;
+        String k = titleId.toUpperCase(Locale.ROOT);
+        Entry old = m.get(k);
+        if (old != null && old.ms >= ms) return false;
+        m.put(k, new Entry(ms, old == null ? 0 : old.last, old == null ? 0 : old.lastRun));
+        return true;
+    }
+
     /** The title's latest session has run {@code ms} so far: its Last run */
     public static void lastRun(Map<String, Entry> m, String titleId, long ms) {
         if (titleId == null || titleId.isEmpty() || ms <= 0) return;

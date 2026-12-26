@@ -266,7 +266,7 @@ public final class GamePage {
         if (unsigned != null) PUi.add(col, unsigned, 6, PUi.wrap());
         PUi.add(col, pnkFeedChip(a, f), 6, PUi.wrap());
         CharSequence played = dev.peanuts.launch.PlayTime.line(a, f.titleId);
-        if (played != null) PUi.add(col, PUi.small(a, played), 6);
+        PUi.add(col, dev.peanuts.cloud.CloudSaves.played(PUi.small(a, played == null ? "" : played), f.titleId), 6);   // zn51: painted again after a sync
         PUi.add(col, dev.peanuts.cloud.CloudSaves.line(a, f.titleId), 6);   // zn51: synced or not
         head.addView(col, PUi.weight());
         PUi.add(p, head, 8);
@@ -383,11 +383,9 @@ public final class GamePage {
         if (unsigned != null) PUi.add(side, unsigned, 6, PUi.wrap());
         PUi.add(side, pnkFeedChip(a, f), 6, PUi.wrap());
         CharSequence played = dev.peanuts.launch.PlayTime.line(a, f.titleId);
-        if (played != null) {
-            TextView pt = PUi.small(a, played);
-            pt.setMaxLines(2);
-            PUi.add(side, pt, 6);
-        }
+        TextView pt = dev.peanuts.cloud.CloudSaves.played(PUi.small(a, played == null ? "" : played), f.titleId);   // zn51: painted again after a sync
+        pt.setMaxLines(2);
+        PUi.add(side, pt, 6);
         PUi.add(side, dev.peanuts.cloud.CloudSaves.line(a, f.titleId), 6);   // zn51: synced or not
         View whatsNew = newsLine(a, f);
         if (whatsNew != null) PUi.add(side, whatsNew, 10);

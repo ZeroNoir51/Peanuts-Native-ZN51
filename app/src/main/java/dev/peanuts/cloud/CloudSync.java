@@ -27,13 +27,17 @@ import java.util.TimeZone;
  * changed, its save goes to the other; both changed, the player chooses (two saves played apart); nothing changed, nothing happens. File times are never
  * compared: a copy or another device's clock changes them, the hashes do not.
  * <p>
+ * {@link #PLAYED} beside them holds the game's total play time ({@link #playTime}): the greatest any device reported.
+ * <p>
  * A write is a new zip first, then the state written beside it as a temporary file and renamed over the old one (posix-rename on OpenSSH: atomic), so a
  * reader sees the old save or the new one, never a state naming a zip that is not there.
  */
 public final class CloudSync {
     private CloudSync() {}
 
-    static final String STATE = "state.tsv", HISTORY = "history.tsv", HEAD = "# peanuts zn51 cloud save 1", HISTORY_HEAD = "# peanuts zn51 cloud save history 1";
+    static final String STATE = "state.tsv", HISTORY = "history.tsv", HEAD = "# peanuts zn51 cloud save 1", HISTORY_HEAD = "# peanuts zn51 cloud save history 1", PLAYED = "playtime.tsv", PLAYED_HEAD = "# peanuts zn51 play time 1";
+    /** No total above this is believed (20 years): a damaged number must not spread to every device */
+    static final long PLAYED_MAX = 20L * 365 * 86_400_000L;
     /** Zips kept on the server: the newest KEEP, then the newest of each of the last DAYS days, then the newest of each month (keep) */
     static final int KEEP = 10, DAYS = 30;
     /** What keep keeps, in words */
@@ -183,6 +187,37 @@ public final class CloudSync {
         } finally {
             if (zip.exists() && !zip.delete()) zip.deleteOnExit();
         }
+    }
+
+    /** The device's total play time of the game, in milliseconds */
+    public interface Played {
+        long ms();
+        /** ms becomes the total when the device's is less */
+        void raise(long ms) throws IOException;
+    }
+
+    /**
+     * The game's total play time on both sides becomes the greater of the two. It is not a sum: a device's total already holds what it got from the server,
+     * so time played on two devices without a sync in between counts once, as the longer of them. Returns the total
+     */
+    public static long playTime(Remote r, String titleId, Played p, String device) throws IOException {
+        String path = dir(titleId) + "/" + PLAYED;
+        long here = p.ms(), there = parsePlayed(r.read(path));
+        if (there > here) p.raise(there);
+        else if (here > there && here <= PLAYED_MAX) r.write(path, (PLAYED_HEAD + "\nms\t" + here + "\ndevice\t" + device.replaceAll("[\\t\\n\\r]", " ") + "\n").getBytes(StandardCharsets.UTF_8));
+        return Math.max(here, there);
+    }
+
+    /** 0 for a file that is not there or damaged (the next device with a total writes it again) */
+    static long parsePlayed(byte[] b) {
+        if (b == null) return 0;
+        String[] l = new String(b, StandardCharsets.UTF_8).split("\n");
+        if (!l[0].trim().equals(PLAYED_HEAD)) return 0;
+        for (String s : l) if (s.startsWith("ms\t")) try {
+            long ms = Long.parseLong(s.substring(3).trim());
+            return ms < 0 || ms > PLAYED_MAX ? 0 : ms;
+        } catch (NumberFormatException e) { return 0; }
+        return 0;
     }
 
     /** The server's state changed since it was read: another device uploaded */

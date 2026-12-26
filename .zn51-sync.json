@@ -1,9 +1,10 @@
 {
-  "dev_sha": "7e2c3f1fef1bcd146c684ebaffc7ecac0049e0b1",
+  "dev_sha": "15348bac7b25225cb87d0514541c5ac2606242d1",
   "pr3154_head": "95af705f69457e52c724f6240111d6f44c663008",
   "pr3154_state": "open",
   "base_used": "95af705f69457e52c724f6240111d6f44c663008",
-  "fork_main": "8cc90dfad9c272c94014929801b0917b3140cc87",
-  "result": "dev moved, #3154 unchanged: nothing to rebase",
-  "date": "2026-12-25"
+  "official_main_merged": "075173975b2d06fda1cf72c465c8d3d70d5a3538",
+  "fork_main": "f33f8ee2c78c273aae6dd0a9be03498d1aad43e4",
+  "result": "official main 0.2.3 is merged in the fork (v0.2.3.5); 9 commits of dev pending, git merge-tree finds no conflict; #3154 unchanged",
+  "date": "2026-12-26"
 }

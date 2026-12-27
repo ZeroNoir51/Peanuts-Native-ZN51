@@ -114,7 +114,10 @@ struct Frame {
     static void Args(uint8_t* r, uint32_t a, uint32_t b = 0, uint32_t c = 0, uint32_t d = 0) { const uint32_t v[] = {a, b, c, d}; std::memcpy(r + 8, v, 16); }
     void Text(int w, int x, int y, const char* s, int colour = 7) {
         uint8_t* r = New(1, w, x, y); Args(r, colour); r += 24;
-        for (; *s; ++s) *r++ = uint8_t(*s - 0x20);
+        for (; *s; ++s) {
+            if (uint8_t(*s) == 0xF8) { *r++ = 0xF8; *r++ = uint8_t(*++s); continue; } // a colour
+            *r++ = uint8_t(*s - 0x20);
+        }
         *r = 0xFF;
     }
     void Letters(int w, int x, int y, const char* s) { for (int i = 0; s[i]; ++i) Args(New(2, w, x + i * 14, y), uint32_t(i % 8), uint32_t(s[i] - 0x20)); }
@@ -209,6 +212,9 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Window(g, 7, true, {{150, 344, 260, 100}});
     { Frame f; commands(f); f.Letters(7, 172, 352, "Limit"); f.Icon(7, 280, 352, 72, 16, 8, 8); f.Text(7, 180, 380, "Braver"); f.Text(7, 180, 410, "Cross-slash"); f.Send(136, 380); }
     Shot(rt, out / "10-limit.png");
+    { Frame f; f.Icon(7, 170, 356, 56, 0, 24, 6); f.Icon(7, 228, 356, 200, 24, 26, 6); f.Icon(7, 280, 352, 64, 16, 8, 8); // as on a Thor
+      f.Text(7, 180, 380, "\xF8\x02""Braver"); f.Text(7, 180, 410, "\xF8\x02""Cross-slash"); f.Send(136, 410); }
+    Shot(rt, out / "10-limit-level.png");
     { Frame f; f.Send(); }
     Shot(rt, out / "11-nothing-written.png");
     Check(Pixels(0xFFFFFF, 20, 48, 1220, 364) == 0 && Pixels(0xB8C0D8, 20, 48, 1220, 364) == 0, "windows the game drew itself show no empty boxes");

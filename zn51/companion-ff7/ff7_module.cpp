@@ -130,6 +130,8 @@ std::string Text(const u8* p, std::size_t n) {
             s += char(0x80 | (l & 0x3F));
         } else if (c == 0xB5) {
             s += '\'';
+        } else if (c >= 0xF8) { // of two bytes (main+0x10e34b0): a colour, as before the names of limits, or a letter of another sheet
+            ++i;
         }
     }
     while (!s.empty() && s.back() == ' ')
@@ -966,6 +968,21 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
             if (r[0] == KindIcon && a(0) == 16 << 16 && a(1) == (40 | 16 << 16)) { // "MP needed" is a picture whose colours not every game has
                 if (m.texts.size() < MenuTexts)
                     m.texts.push_back({px(x), line(y), 1, "MP needed"});
+                continue;
+            }
+            // "LIMIT", "LEVEL" and its digit are three pictures, and grow into each other: one line of letters
+            const bool level = !m.texts.empty() && m.texts.back().text == "Limit level";
+            if (r[0] == KindIcon && a(0) == 56 && a(1) == (24 | 6 << 16)) {
+                if (m.texts.size() < MenuTexts)
+                    m.texts.push_back({px(x), line(y - 4), 6, "Limit"});
+                continue;
+            }
+            if (r[0] == KindIcon && a(0) == (200 | 24 << 16) && a(1) == (26 | 6 << 16) && !m.texts.empty() && m.texts.back().text == "Limit") {
+                m.texts.back().text += " level";
+                continue;
+            }
+            if (const u32 u = a(0) & 0xFFFF; r[0] == KindIcon && a(0) >> 16 == 16 && a(1) == (8 | 8 << 16) && u >= 64 && u <= 96 && level) {
+                m.texts.back().text += " " + std::to_string((u - 64) / 8 + 1);
                 continue;
             }
             if (r[0] == KindIcon) {

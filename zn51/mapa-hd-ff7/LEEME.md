@@ -14,4 +14,4 @@ Necesita `numpy` y `Pillow`. La carpeta que sale va en `mods/` del juego en Pean
 - **Texturas:** `radar.tex` (chico), `midlmap.tex` y `midlmap2.tex` (grande) y `map.tex` (marcadores).
 - **Parche:** en `main+0xF76C10` y `main+0xF76FC0` (x86 `0x75A5D5`) los tres objetos del mapa se crean sin transparencia; los demás quedan igual.
 
-Estado: probado con las texturas y el código del juego en un emulador de CPU; todavía sin confirmar en un equipo.
+Estado: funciona en un equipo real (27/12/2026).

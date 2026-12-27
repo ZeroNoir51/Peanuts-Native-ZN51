@@ -243,19 +243,32 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
 } // namespace
 
 void Ticks(PnRt* rt, int n) { for (int i = 0; i < n; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); } }
-void Pad(PnRt* rt, uint64_t b) { const int32_t a[4] = {}; pn_rt_pad_state(rt, 0, b, a); }
+/// The controller, for the runtime and as the game has it; the game turns its help when R3 is let go
+void Pad(PnRt* rt, uint64_t b) {
+    static uint64_t was = 0;
+    const int32_t a[4] = {};
+    pn_rt_pad_state(rt, 0, b, a);
+    constexpr uint64_t At = Main + 0x4800000;
+    const auto put = [](uint64_t at, uint64_t v) { std::memcpy(Game::Ptr(at), &v, 8); };
+    put(Main + 0x1BEADB0, At); put(At + 8, At + 0x100); put(At + 0x100, At + 0x200); put(At + 0x288, At + 0x300);
+    put(At + 0x300, Main + 0x12CBA60); put(At + 0x320, b);
+    if (was & ~b & 1 << 5) *Game::Ptr(Main + 0x12E60BA) ^= 1;
+    was = b;
+}
 bool Gated() { uint64_t b = 1; int32_t a[4] = {}; pn_rt_pad_gate(0, &b, a); return b == 0; }
 void Tap(PnRt* rt, uint32_t x, uint32_t y) { for (int i = 0; i < 4; ++i) { pn_rt_touch(rt, 1, x, y, 1); Ticks(rt, 1); } pn_rt_touch(rt, 1, x, y, 0); Ticks(rt, 2); }
 void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
-    constexpr uint64_t B = 1 << 1, R3 = 1 << 5, Up = 1 << 13, Down = 1 << 15;
+    constexpr uint64_t R3 = 1 << 5, Down = 1 << 15;
     uint8_t* boost = Game::Ptr(Main + 0x12E60BA);
+    bool free = true; // the game has the controller all along
+    const auto Press = [&](uint64_t b) { Pad(rt, b); Ticks(rt, 3); free &= !Gated(); };
+    const auto Both = [&] { Press(Down); Press(R3 | Down); free &= !Gated(); Press(Down); Press(0); };
     g.Mode(1); g.Text(Save + 0xF0C, "Sector 7 Station");
-    Pad(rt, 0); Ticks(rt, 60);
-    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0);
-    Shot(rt, out / "20-nothing-said.png"); Page(rt, "talk", "R3 + down opens the dialogue");
-    Check(Gated(), "the game does not get the controller meanwhile");
-    Pad(rt, B); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "field", "B closes it");
-    Check(!Gated(), "the game has the controller again");
+    *boost = 0; Pad(rt, 0); Ticks(rt, 60);
+    Both(); Shot(rt, out / "20-nothing-said.png"); Page(rt, "talk", "R3 + down opens the dialogue");
+    Check(*boost == 0, "the game's own help stays off");
+    Press(Down); Press(0); Press(1 << 1); Press(0); Ticks(rt, 30); Page(rt, "talk", "walking and B leave it open");
+    Both(); Ticks(rt, 60); Page(rt, "field", "R3 + down closes it");
     // As the game types: a page grows, the next one starts over
     const std::string first = "Barret\n\"C'mon, newcomer.\nFollow me.\"", second = "Barret\n\"Second page!\"";
     for (size_t n = 1; n <= first.size(); n += 3) { g.Say(0, 2, first.substr(0, n)); Ticks(rt, 1); }
@@ -267,30 +280,26 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     g.Say(2, 2, "Cloud\n\"Said while the page\nwas hidden\xA9\x02"); Ticks(rt, 3); g.Say(2, 0, ""); Ticks(rt, 2);
     pn_rt_set_present(rt, 1);
     g.Say(0, 2, "Which one?\n    \xFE\xD4""Red\xFE\xD9\n    Blue\xFE\x7F\xFF\x7F, please"); Ticks(rt, 3); g.Say(0, 0, ""); Ticks(rt, 30);
-    *boost = 0; Ticks(rt, 12);
-    Pad(rt, R3 | Down); Ticks(rt, 1); *boost = 1; // what the game makes of the controller's leaving
-    Ticks(rt, 3); Pad(rt, 0);
+    *boost = 1; Both();
     Shot(rt, out / "21-said.png"); Page(rt, "talk", "what was said");
-    Check(*boost == 0, "the game's own help is as it was");
-    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "field", "the same buttons close it");
-    *boost = 1; Ticks(rt, 40); Check(*boost == 1, "R3 alone still turns the help on"); *boost = 0;
+    Check(*boost == 1, "the game's own help stays on");
+    Press(R3); Press(0); Ticks(rt, 20); Check(*boost == 0, "R3 alone turns it off"); Page(rt, "talk", "and leaves the page");
+    Both(); Press(R3); Press(0); Ticks(rt, 20); Check(*boost == 1, "R3 right after the two still turns it on"); *boost = 0;
+    Ticks(rt, 60); Page(rt, "field", "closed");
     g.Text(Save + 0xF0C, "Mako Reactor");
     for (int i = 0; i < 40; ++i) { g.Say(0, 2, "Jessie\n\"This is line number " + std::to_string(i) + " and it goes on for so long that the page has to break it in two.\""); Ticks(rt, 2); g.Say(0, 0, ""); Ticks(rt, 1); }
     Shot(rt, out / "22-field-button.png", 20);
-    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0);
-    Shot(rt, out / "23-many.png");
+    Both(); Shot(rt, out / "23-many.png");
     const auto bottom = last;
-    Pad(rt, Up); Ticks(rt, 2); Pad(rt, 0);
-    Shot(rt, out / "24-up.png", 20);
-    { size_t n = 0; for (size_t i = 0; i < last.size(); ++i) n += last[i] != bottom[i]; Check(n > 20000, "up shows the lines before"); }
-    for (int i = 0; i < 2; ++i) { Pad(rt, Down); Ticks(rt, 2); Pad(rt, 0); Ticks(rt, 2); }
-    Shot(rt, out / "25-down.png", 20); Check(last == bottom, "down goes back to the end, and stays there");
-    g.Mode(2); Ticks(rt, 60); Page(rt, "talk", "a battle starts while the page has the controller: B is still there");
-    Pad(rt, B); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "battle", "B goes to the battle");
-    Pad(rt, R3 | Down); Ticks(rt, 3); Check(!Gated(), "in a battle the game keeps the controller"); Pad(rt, 0);
-    g.Mode(1); Ticks(rt, 60);
+    for (uint32_t y = 400; y < 1000; y += 60) { pn_rt_touch(rt, 1, 600, y, 1); Ticks(rt, 1); }
+    pn_rt_touch(rt, 1, 600, 1000, 0); Shot(rt, out / "24-up.png", 60);
+    { size_t n = 0; for (size_t i = 0; i < last.size(); ++i) n += last[i] != bottom[i]; Check(n > 20000, "a finger scrolls to the lines before"); }
+    Both(); Ticks(rt, 60); Both(); Ticks(rt, 60);
+    g.Mode(2); Ticks(rt, 60); Page(rt, "battle", "a battle shows its page");
+    Press(R3 | Down); Press(0); Check(*boost == 1, "in a battle R3 is the game's"); *boost = 0; Page(rt, "battle", "and the page stays");
+    g.Mode(1); Ticks(rt, 60); Page(rt, "talk", "after it the dialogue is back");
+    Both(); Ticks(rt, 60); Page(rt, "field", "closed again");
     Tap(rt, 620, 158); Ticks(rt, 60); Page(rt, "talk", "the button opens it by touch");
-    Check(!Gated(), "by touch the game keeps the controller");
     Shot(rt, out / "26-touch.png", 5);
     // It follows what is being said
     const auto before = last;
@@ -303,14 +312,12 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Shot(rt, out / "29-live-end.png", 5);
     Tap(rt, 1090, 70); Ticks(rt, 60); Page(rt, "field", "and closes it");
     Tap(rt, 620, 158); Ticks(rt, 60); Page(rt, "talk", "open by touch again");
-    Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "field", "R3 + down goes back at once, though a finger opened it");
-    Pad(rt, 0); Ticks(rt, 10); Check(!Gated(), "and the game has the controller");
-    Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "talk", "R3 + down opens it once more");
-    const auto held = (Shot(rt, out / "30-pad.png", 5), last);
-    Pad(rt, 0); g.Say(0, 2, "Said while the page has the controller"); Ticks(rt, 3); Shot(rt, out / "31-pad-live.png", 5);
-    Check(last != held, "it follows with the controller too");
-    g.Say(0, 0, ""); Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "field", "and R3 + down closes it at once");
-    Pad(rt, 0); Ticks(rt, 10); Check(!Gated(), "the game has the controller at the end");
+    Both(); Page(rt, "field", "R3 + down closes it at once");
+    g.Set<uint32_t>(0xE3A7D0, 0xE39A10); g.Mode(3); Ticks(rt, 60); Page(rt, "world", "on the world map"); Check(MapHidden() > 0, "the game's small map is out");
+    Both(); Ticks(rt, 60); Page(rt, "talk", "the dialogue over the world map"); Check(MapHidden() == 0, "the game's small map is back meanwhile");
+    Both(); Ticks(rt, 60); Page(rt, "world", "and the map again"); Check(MapHidden() > 0, "the small map is out again");
+    g.Mode(1); Ticks(rt, 60);
+    Check(free, "the game had the controller all along");
 }
 
 int main(int argc, char** argv) {

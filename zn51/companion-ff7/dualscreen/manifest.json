@@ -17,18 +17,11 @@
  "background": "#FF05060F",
  "font": "file:font.mfnt",
  "font_atlas": "file:font.png",
- "nav": {
-  "toggle": "RS+DDown",
-  "color": "#00000000"
- },
+ "nav": false,
  "actions": {
   "log": {
    "kind": "module",
    "action": "log"
-  },
-  "end": {
-   "kind": "module",
-   "action": "end"
   }
  },
  "pages": [
@@ -6475,30 +6468,15 @@
     {
      "type": "label",
      "rect": [
-      1185,
-      34,
+      960,
+      62,
       0,
       0
      ],
      "text_scale": 3,
      "color": "#FF7C88B8",
      "align": "right",
-     "need_bind": "log.pad",
-     "text": "R3 + down or B: back to the game"
-    },
-    {
-     "type": "label",
-     "rect": [
-      1185,
-      74,
-      0,
-      0
-     ],
-     "text_scale": 3,
-     "color": "#FF7C88B8",
-     "align": "right",
-     "need_bind": "log.pad",
-     "text": "Up and down: scroll"
+     "text": "R3 + down"
     },
     {
      "type": "rect",
@@ -6511,8 +6489,7 @@
      "bg": "#FF24349A",
      "color": "#FFB8C0D8",
      "frame": 3,
-     "on_tap": "log",
-     "need_bind": "log.touch"
+     "on_tap": "log"
     },
     {
      "type": "label",
@@ -6525,7 +6502,6 @@
      "text_scale": 4,
      "color": "#FFFFFFFF",
      "align": "center",
-     "need_bind": "log.touch",
      "text": "CLOSE"
     },
     {
@@ -6541,22 +6517,6 @@
      "align": "center",
      "need_bind": "log.none",
      "text": "Nothing was said yet"
-    },
-    {
-     "type": "rect",
-     "id": "block",
-     "rect": [
-      24,
-      136,
-      1180,
-      920
-     ],
-     "bg": "#00000000",
-     "color": "#00000000",
-     "repeat": 30,
-     "repeat_dy": 920,
-     "on_tap": "end",
-     "scroll": "lines"
     },
     {
      "type": "label",

@@ -70,6 +70,8 @@ constexpr int TalkWindows = 8;
 constexpr std::size_t TalkText = 256;
 constexpr int LogBlock = 20, LogBlocks = 30;     // gen_manifest.py: lines the page shows, how many times that it keeps
 constexpr std::size_t LogWidth = 58, LogMost = 250;        // letters of a line, pages kept
+constexpr u64 Controllers = 0x1BEADB0, ControllerKind = 0x12CBA60; // in main: the way to the controller's state, and its class
+constexpr u64 ButtonR3 = 1 << 5, ButtonDown = 1 << 15;
 constexpr u64 Booster = 0x12E60BA; // in main: 1 while the Switch game's own help (R3) keeps HP, MP and LIMIT full
 
 // The mailbox, as guest/panel.c has it
@@ -553,11 +555,11 @@ struct Travel {
 
 class Reader {
 public:
-    /// The page's button. "end": a block of lines was tapped, which has to have an action for the controller to stop at it
+    /// The page's button.
     bool Act(std::string_view what) {
         if (what == "log")
             open_ ? CloseLog() : OpenLog();
-        else if (what != "end")
+        else
             return false;
         return true;
     }
@@ -652,8 +654,6 @@ public:
         seconds_ = seconds;
         place_ = Text(place, sizeof(place));
         battle_ = mode == ModeBattle;
-        if (battle_ && !with_pad_)
-            open_ = false;
         // Only when everything the panel shows was read for every member
         const bool hide = battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; });
         const u32 menus = hide ? MenuWindows(h) : 0;
@@ -663,7 +663,7 @@ public:
             travel_ = {};
         Publish(h);
         HidePanel(hide, menus);
-        HideMap(travel_.on);
+        HideMap(travel_.on && !open_); // with the dialogue up the game's own small map is the only one
     }
 
 private:
@@ -680,53 +680,49 @@ private:
         t = {};
     }
 
-    // The controller goes to the page and back (R3 + down, B): the dialogue opens and closes with it
-    void Pad(const EdenDsmodHostApi& h) {
-        const bool now = h.get_i64 && h.get_i64(h.userdata, "@nav.active", 0) > 0; // 0 in a Peanuts that does not say: then A on the button opens it
-        release_ = release_ && now;
-        if (now && !with_pad_) {
-            // The buttons that open it close it too, also when a finger opened it. A Peanuts that cannot take the controller back leaves
-            // it to the page, and the next press closes it.
-            if (!open_)
-                OpenLog();
-            else if (h.get_i64(h.userdata, "@nav.release", 0) > 0) {
-                CloseLog();
-                release_ = true;
-            }
-            boost_ticks_ = boost_known_ == std::size(boost_) ? 30 : 0;
-            boost_was_ = boost_[boost_at_];
-        } else if (!now && with_pad_) {
-            CloseLog();
-        }
-        with_pad_ = now;
-        RestoreBooster(h);
+    /// The buttons as the game has them: the state its own functions of R3 and L3 ask (main+0x111be00), not taken from it
+    static bool Held(const EdenDsmodHostApi& h, u64& buttons) {
+        const auto at = [&](u64 a, u64& v) { return dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, a, &v, 8); };
+        u64 p = 0, kind = 0;
+        return at(h.main_base + Controllers, p) && p && at(p + 8, p) && p && at(p, p) && p && at(p + 0x88, p) && p && at(p, kind) &&
+               kind == h.main_base + ControllerKind && at(p + 0x20, buttons);
     }
 
-    // The Switch game turns its help on or off when R3 is let go, and it takes the controller's leaving for that. So the byte gets back
-    // what it had a moment before the buttons that open the page.
-    void RestoreBooster(const EdenDsmodHostApi& h) {
-        u8 now = 0;
-        if (!dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, h.main_base + Booster, &now, 1) || now > 1) {
+    // R3 + down opens and closes the dialogue, and the game keeps the controller. In a battle the page is the battle's
+    void Pad(const EdenDsmodHostApi& h) {
+        u64 held = 0;
+        if (!Held(h, held)) {
+            both_ = true; // whatever is held when they are back is not new
             boost_ticks_ = 0;
-            boost_known_ = 0;
             return;
         }
-        if (boost_ticks_ > 0) {
-            --boost_ticks_;
-            if (now != boost_was_ && h.write_memory) {
-                h.write_memory(h.userdata, h.main_base + Booster, &boost_was_, 1);
-                now = boost_was_;
-            }
+        const bool both = (held & (ButtonR3 | ButtonDown)) == (ButtonR3 | ButtonDown);
+        if (both && !both_ && loaded_ && !battle_) {
+            open_ ? CloseLog() : OpenLog();
+            boost_ticks_ = ReadBooster(h, boost_was_) ? 10 : 0;
         }
-        boost_[boost_at_] = now;
-        boost_at_ = (boost_at_ + 1) % std::size(boost_);
-        boost_known_ += boost_known_ < std::size(boost_);
+        both_ = both;
+        RestoreBooster(h, held & ButtonR3);
+    }
+
+    static bool ReadBooster(const EdenDsmodHostApi& h, u8& v) {
+        return dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, h.main_base + Booster, &v, 1) && v <= 1;
+    }
+    // The Switch game turns its help on or off when R3 is let go. After R3 + down it gets back what it had, once: R3 alone stays the game's
+    void RestoreBooster(const EdenDsmodHostApi& h, bool r3) {
+        u8 now = 0;
+        if (boost_ticks_ <= 0 || r3)
+            return;
+        --boost_ticks_;
+        if (ReadBooster(h, now) && now != boost_was_ && h.write_memory) {
+            h.write_memory(h.userdata, h.main_base + Booster, &boost_was_, 1);
+            boost_ticks_ = 0;
+        }
     }
 
     void CloseLog() {
         open_ = false;
     }
-    // The page keeps the lines of the moment it opens, the last at the bottom, so nothing moves while someone reads
     void OpenLog() {
         Lines();
         open_ = true;
@@ -769,8 +765,6 @@ private:
     void PublishLog(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
         const int blocks = int(lines_.size()) / LogBlock;
-        num("log.pad", with_pad_);
-        num("log.touch", !with_pad_);
         num("log.none", log_.empty());
         num("log.blocks", blocks);
         num("log.last", blocks - 1);
@@ -1145,9 +1139,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
 
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
-        // 0 the logo, 1 the party, 2 a battle, 3 the world map, 4 what was said. While the page has the controller it is always 4, whose B gives it back. The page follows its changes, so the first samples say 0 even when a game is on already
-        const bool log = (with_pad_ && !release_) || (open_ && loaded_ && samples_ >= 3);
-        num("nav.release", release_);
+        // 0 the logo, 1 the party, 2 a battle, 3 the world map, 4 what was said. It stays 4 until it is closed, but for a battle. The page follows its changes, so the first samples say 0 even when a game is on already
+        const bool log = open_ && loaded_ && !battle_ && samples_ >= 3;
         num("view", log ? 4 : !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
         if (log)
             PublishLog(h);
@@ -1264,10 +1257,9 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     std::vector<Entry> log_;
     std::vector<std::string> lines_; // of the page that is open
     u32 said_ = 0;
-    bool open_ = false, with_pad_ = false, release_ = false;
+    bool open_ = false, both_ = true;
     int boost_ticks_ = 0;
-    u8 boost_[8]{}, boost_was_ = 0;
-    std::size_t boost_at_ = 0, boost_known_ = 0;
+    u8 boost_was_ = 0;
     bool loaded_ = false, battle_ = false;
     Menu menu_;
     Travel travel_;

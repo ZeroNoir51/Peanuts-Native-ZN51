@@ -152,23 +152,21 @@ fighting = [
     dict(type='value', rect=[1215, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
 ] + [w for i in range(3) for w in fight(i)] + menus()
 def talk_button(x, y, w, h):
-    """Opens what was said. It is also what R3 + down needs: the controller only goes to a page with something to touch."""
+    """Opens what was said, as R3 + down does (the module reads the buttons, the game keeps them)"""
     return [dict(type='rect', id='talk', rect=[x, y, w, h], bg='#FF24349A', color=EDGE, frame=3, on_tap='log'),
             label(x + w // 2, y + h // 2 - 10, 'DIALOGUE', 4, align='center')]
 
 
 party += [dict(w, **field) for w in talk_button(470, 130, 300, 58)]
-# What was said: blocks of twenty lines (LogBlock), one of them up. A step of the controller is a block.
+# What was said: blocks of twenty lines (LogBlock), one of them up
 LINE, BLOCK, BLOCKS = 46, 20, 30
 TOP = 136
 talk = panel(20, 20, W - 40, 100) + [
     label(50, 48, 'DIALOGUE', 7),
-    label(1185, 34, 'R3 + down or B: back to the game', 3, DIM, align='right', need_bind='log.pad'),
-    label(1185, 74, 'Up and down: scroll', 3, DIM, align='right', need_bind='log.pad'),
-    dict(type='rect', rect=[985, 38, 210, 64], bg='#FF24349A', color=EDGE, frame=3, on_tap='log', need_bind='log.touch'),
-    label(1090, 60, 'CLOSE', 4, align='center', need_bind='log.touch'),
+    label(960, 62, 'R3 + down', 3, DIM, align='right'),
+    dict(type='rect', rect=[985, 38, 210, 64], bg='#FF24349A', color=EDGE, frame=3, on_tap='log'),
+    label(1090, 60, 'CLOSE', 4, align='center'),
     label(W // 2, 560, 'Nothing was said yet', 5, DIM, align='center', need_bind='log.none'),
-    dict(type='rect', id='block', rect=[24, TOP, 1180, LINE * BLOCK], bg='#00000000', color='#00000000', repeat=BLOCKS, repeat_dy=LINE * BLOCK, on_tap='end', scroll='lines'),
 ] + [dict(type='label', rect=[44, TOP + 4 + k * LINE, 0, 0], bind_text='log{i}.' + str(k), text_scale=6, color=TEXT, color_markup=True, fit_text=True,
           text_min_scale=4, wrap_width=1140, max_lines=1, repeat=BLOCKS, repeat_dy=LINE * BLOCK, scroll='lines') for k in range(BLOCK)]
 talk_scroll = dict(id='lines', rect=[20, TOP, W - 40, LINE * BLOCK], count_bind='log.blocks', row_h=LINE * BLOCK, follow_bind='log.last', follow_open=True,
@@ -198,8 +196,8 @@ manifest = {
     '_note': 'No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.',
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
-    'nav': {'toggle': 'RS+DDown', 'color': '#00000000'},
-    'actions': {'log': {'kind': 'module', 'action': 'log'}, 'end': {'kind': 'module', 'action': 'end'}},
+    'nav': False,
+    'actions': {'log': {'kind': 'module', 'action': 'log'}},
     'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
               {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world},
               {'id': 'talk', 'title': 'talk', 'widgets': talk, 'scrolls': [talk_scroll]}],

@@ -151,14 +151,36 @@ fighting = [
     label(1040, 14, 'GIL', 4, DIM, align='right', **battle),
     dict(type='value', rect=[1215, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
 ] + [w for i in range(3) for w in fight(i)] + menus()
+def talk_button(x, y, w, h):
+    """Opens what was said. It is also what R3 + down needs: the controller only goes to a page with something to touch."""
+    return [dict(type='rect', id='talk', rect=[x, y, w, h], bg='#FF24349A', color=EDGE, frame=3, on_tap='log'),
+            label(x + w // 2, y + h // 2 - 10, 'DIALOGUE', 4, align='center')]
+
+
+party += [dict(w, **field) for w in talk_button(470, 130, 300, 58)]
+# What was said: blocks of twenty lines (LogBlock), one of them up. A step of the controller is a block.
+LINE, BLOCK, BLOCKS = 46, 20, 30
+TOP = 136
+talk = panel(20, 20, W - 40, 100) + [
+    label(50, 48, 'DIALOGUE', 7),
+    label(1185, 34, 'R3 + down or B: back to the game', 3, DIM, align='right', need_bind='log.pad'),
+    label(1185, 74, 'Up and down: scroll', 3, DIM, align='right', need_bind='log.pad'),
+    dict(type='rect', rect=[985, 38, 210, 64], bg='#FF24349A', color=EDGE, frame=3, on_tap='log', need_bind='log.touch'),
+    label(1090, 60, 'CLOSE', 4, align='center', need_bind='log.touch'),
+    label(W // 2, 560, 'Nothing was said yet', 5, DIM, align='center', need_bind='log.none'),
+    dict(type='rect', id='block', rect=[24, TOP, 1180, LINE * BLOCK], bg='#00000000', color='#00000000', repeat=BLOCKS, repeat_dy=LINE * BLOCK, on_tap='end', scroll='lines'),
+] + [dict(type='label', rect=[44, TOP + 4 + k * LINE, 0, 0], bind_text='log{i}.' + str(k), text_scale=6, color=TEXT, color_markup=True, fit_text=True,
+          text_min_scale=4, wrap_width=1140, max_lines=1, repeat=BLOCKS, repeat_dy=LINE * BLOCK, scroll='lines') for k in range(BLOCK)]
+talk_scroll = dict(id='lines', rect=[20, TOP, W - 40, LINE * BLOCK], count_bind='log.blocks', row_h=LINE * BLOCK, follow_bind='log.last', follow_open=True,
+                   bar=EDGE, bar_track='#FF141E5A', bar_w=10)
 # The world map, as large as the page is wide: the places are the module's MapX, MapY, MapW, MapH; the picture is drawn there from the player's own game
 world = [
-    label(W // 2, 14, bind_text='area', scale=12, align='center', fit_text=True, text_min_scale=6, wrap_width=1160, max_lines=1),
+    label(W // 2, 14, bind_text='area', scale=12, align='center', fit_text=True, text_min_scale=6, wrap_width=700, max_lines=1),
     dict(type='image', color='#FFFFFF', rect=[0, 116, 1240, 964], src='module:world'),
 ] + [dict(type='image', color='#FFFFFF', rect=[0, 0, 30, 30], src='file:vehicle.png', x_bind=f'v{i}.x', y_bind=f'v{i}.y', need_bind=f'v{i}.on') for i in range(5)] + [
     dict(type='image', color='#FFFFFF', rect=[0, 0, 36, 36], src='file:here.png', x_bind='me.spot.x', y_bind='me.spot.y', need_bind='me.spot'),
     dict(type='image', color='#FFFFFF', rect=[0, 0, 60, 60], src='file:arrow.png', x_bind='me.x', y_bind='me.y', rotate_bind='me.turn', need_bind='me.moving'),
-]
+] + talk_button(990, 24, 230, 64)
 marker('arrow.png', 152, arrow)
 marker('here.png', 88, spot((255, 60, 60)))
 marker('vehicle.png', 60, spot((90, 240, 255)))
@@ -176,11 +198,13 @@ manifest = {
     '_note': 'No game art is shipped. GPL-3.0-or-later; font Exo 2, SIL OFL 1.1.',
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
-    'nav': False,
+    'nav': {'toggle': 'RS+DDown', 'color': '#00000000'},
+    'actions': {'log': {'kind': 'module', 'action': 'log'}, 'end': {'kind': 'module', 'action': 'end'}},
     'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
-              {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world}],
+              {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world},
+              {'id': 'talk', 'title': 'talk', 'widgets': talk, 'scrolls': [talk_scroll]}],
     'page_binds': [{'point': 'view', 'equals': i, 'when_equal': {'page': p, 'transition': 'fade', 'duration_ms': 450, 'easing': 'ease_in_out'}}
-                   for i, p in enumerate(('waiting', 'field', 'battle', 'world'))],
+                   for i, p in enumerate(('waiting', 'field', 'battle', 'world', 'talk'))],
 }
 out = os.path.join(HERE, 'dualscreen', 'manifest.json')
 with open(out, 'w', encoding='utf-8') as f:

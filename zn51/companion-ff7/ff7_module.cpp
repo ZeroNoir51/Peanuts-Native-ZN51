@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. It only reads the game's data. While its page is
 // up in a battle or on the world map it asks the game to leave out its panel and to write its menus down instead of drawing them, through the package's load
-// plan (guest/panel.c); nothing else is written.
+// plan (guest/panel.c). One byte of the game is written, by RestoreBooster; nothing else is.
 //
 // The Switch game is the PC game recompiled, and it still names its data by the PC's 32-bit addresses. main turns one into a
 // real pointer with a table of 4 KiB pages (its function at main+0x10FC3A0): host = table[pc >> 12] + (pc & 0xFFF), the table
@@ -63,6 +63,15 @@ constexpr const char* Areas[] = {"Midgar Area", "Grasslands Area", "Junon Area",
                                  "Cosmo Area", "Nibel Area", "Rocket Launch Pad Area", "Wutai Area", "Woodlands Area", "Icicle Area",
                                  "Mideel Area", "North Corel Area", "Cactus Island", "Goblin Island", "Round Island", "Sea"};
 
+// The windows people talk in, on a field and on the world map: 8 records, +0 pointer to the text of the page that is up (names and
+// numbers are in it already; it grows as the game types it and starts over with every page), u16 +0x2C what the window does, 0 = closed
+constexpr u32 Talks = 0xCFF5B8, TalkSize = 0x30;
+constexpr int TalkWindows = 8;
+constexpr std::size_t TalkText = 256;
+constexpr int LogBlock = 20, LogBlocks = 30;     // gen_manifest.py: lines the page shows, how many times that it keeps
+constexpr std::size_t LogWidth = 58, LogMost = 250;        // letters of a line, pages kept
+constexpr u64 Booster = 0x12E60BA; // in main: 1 while the Switch game's own help (R3) keeps HP, MP and LIMIT full
+
 // The mailbox, as guest/panel.c has it
 constexpr u32 MailMask = 4, MailFrames = 8, MailMap = 0x10, MailFrame = 0x1000, MailFrameSize = 0x1800, MailRecord = 64, MailMost = 95;
 enum Kind : u8 { KindText = 1, KindLetter, KindNumber, KindIcon, KindScroll, KindGlyph };
@@ -77,7 +86,7 @@ constexpr int MenuTexts = 40, MenuIcons = 16, ScrollThumb = 45;
 constexpr double DigitWidth = 3.4; // of the page's font, by size
 
 // Mode's values (FFNx, enum ff7_game_modes)
-constexpr u16 ModeBattle = 2, ModeWorld = 3;
+constexpr u16 ModeField = 1, ModeBattle = 2, ModeWorld = 3;
 bool Playing(u16 mode) {
     switch (mode) {
     case 0:                              // starting
@@ -124,6 +133,33 @@ std::string Text(const u8* p, std::size_t n) {
         }
     }
     while (!s.empty() && s.back() == ' ')
+        s.pop_back();
+    return s;
+}
+
+// What a window says: lines apart by \n. Of the codes only the line break stays; the names of buttons are the PC game's.
+std::string Said(const u8* p, std::size_t n) {
+    std::string s;
+    for (std::size_t i = 0; i < n && p[i] != 0xFF; ++i) {
+        const u8 c = p[i];
+        switch (c) {
+        case 0xE7: s += '\n'; break;
+        case 0xFE: // a colour or another look: two bytes. A pause has four, and leaves what was there before in the other three
+            i += i + 1 < n && ((p[i + 1] >= 0xD2 && p[i + 1] <= 0xDC) || p[i + 1] == 0xE9) ? 1 : 3;
+            break;
+        case 0xA9: s += "..."; break;
+        case 0xB0: case 0xB1: s += '-'; break;
+        case 0xB2: case 0xB3: s += '"'; break;
+        case 0xB4: case 0xB5: s += '\''; break;
+        case 0xF6: s += "[OK]"; break;
+        case 0xF7: s += "[MENU]"; break;
+        case 0xF8: s += "[SWITCH]"; break;
+        case 0xF9: s += "[CANCEL]"; break;
+        case 0x00: s += ' '; break; // Text drops a space at the end
+        default: s += Text(&c, 1);
+        }
+    }
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\n'))
         s.pop_back();
     return s;
 }
@@ -480,7 +516,6 @@ EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void*
         return EDEN_DSMOD_FALSE;
     }
 }
-EdenDsmodBool OnAction(void*, const char*, int64_t) { return EDEN_DSMOD_FALSE; }
 
 struct Member {
     bool on = false;
@@ -516,6 +551,55 @@ struct Travel {
 
 class Reader {
 public:
+    /// The page's button. "end": a block of lines was tapped, which has to have an action for the controller to stop at it
+    bool Act(std::string_view what) {
+        if (what == "log")
+            open_ ? CloseLog() : OpenLog();
+        else if (what != "end")
+            return false;
+        return true;
+    }
+    /// Keeps what is said, also while no page is up
+    void Listen(const EdenDsmodHostApi& h) {
+        u16 mode = 0;
+        if (!Peek(h, Mode, &mode, 2) || (mode != ModeField && mode != ModeWorld)) {
+            for (auto& w : talk_)
+                End(w);
+            return;
+        }
+        u8 r[TalkWindows * TalkSize];
+        if (!Peek(h, Talks, r, sizeof(r)))
+            return;
+        for (int i = 0; i < TalkWindows; ++i) {
+            const u8* w = r + i * TalkSize;
+            const u32 at = dsmod_sdk::Le32(w);
+            u8 text[TalkText];
+            if (!dsmod_sdk::Le16(w + 0x2C) || !at || !Peek(h, at, text, sizeof(text))) {
+                End(talk_[i]);
+                continue;
+            }
+            std::string now = Said(text, sizeof(text));
+            Talk& t = talk_[i];
+            if (now.empty() || now == t.text)
+                continue;
+            if (!t.on || !now.starts_with(t.text)) { // the first page, or the next one
+                End(t);
+                t.on = true;
+                t.id = ++said_;
+                log_.push_back({t.id, {}, {}});
+                if (log_.size() > LogMost)
+                    log_.erase(log_.begin());
+            }
+            t.text = std::move(now);
+            for (auto& e : log_)
+                if (e.id == t.id) {
+                    e.text = t.text;
+                    u8 place[PlaceSize]{};
+                    if (e.place.empty() && Peek(h, Place, place, sizeof(place)))
+                        e.place = Text(place, sizeof(place));
+                }
+        }
+    }
     void SetMailbox(const EdenDsmodHostExtensions* e) {
         if (e && e->store_u32 && e->mailbox_size >= 4)
             mailbox_ = *e;
@@ -534,6 +618,8 @@ public:
     }
     void Sample(const EdenDsmodHostApi& h) {
         samples_ += samples_ < 3;
+        Listen(h);
+        Pad(h);
         u16 mode = 0;
         const bool playing = Peek(h, Mode, &mode, 2) && Playing(mode);
         Member party[3];
@@ -560,6 +646,8 @@ public:
         seconds_ = seconds;
         place_ = Text(place, sizeof(place));
         battle_ = mode == ModeBattle;
+        if (battle_ && !with_pad_)
+            open_ = false;
         // Only when everything the panel shows was read for every member
         const bool hide = battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; });
         const u32 menus = hide ? MenuWindows(h) : 0;
@@ -573,6 +661,109 @@ public:
     }
 
 private:
+    struct Talk { bool on = false; u32 id = 0; std::string text; };
+    struct Entry { u32 id; std::string place, text; };
+
+    // A page is over. The same one again, right after itself, is kept once.
+    void End(Talk& t) {
+        for (std::size_t i = 1; t.on && i < log_.size(); ++i)
+            if (log_[i].id == t.id && log_[i].text == log_[i - 1].text) {
+                log_.erase(log_.begin() + std::ptrdiff_t(i));
+                break;
+            }
+        t = {};
+    }
+
+    // The controller goes to the page and back (R3 + down, B): the dialogue opens and closes with it
+    void Pad(const EdenDsmodHostApi& h) {
+        const bool now = h.get_i64 && h.get_i64(h.userdata, "@nav.active", 0) > 0; // 0 in a Peanuts that does not say: then A on the button opens it
+        if (now && !with_pad_) {
+            if (!open_)
+                OpenLog();
+            boost_ticks_ = boost_known_ == std::size(boost_) ? 30 : 0;
+            boost_was_ = boost_[boost_at_];
+        } else if (!now && with_pad_) {
+            CloseLog();
+        }
+        with_pad_ = now;
+        RestoreBooster(h);
+    }
+
+    // The Switch game turns its help on or off when R3 is let go, and it takes the controller's leaving for that. So the byte gets back
+    // what it had a moment before the buttons that open the page.
+    void RestoreBooster(const EdenDsmodHostApi& h) {
+        u8 now = 0;
+        if (!dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, h.main_base + Booster, &now, 1) || now > 1) {
+            boost_ticks_ = 0;
+            boost_known_ = 0;
+            return;
+        }
+        if (boost_ticks_ > 0) {
+            --boost_ticks_;
+            if (now != boost_was_ && h.write_memory) {
+                h.write_memory(h.userdata, h.main_base + Booster, &boost_was_, 1);
+                now = boost_was_;
+            }
+        }
+        boost_[boost_at_] = now;
+        boost_at_ = (boost_at_ + 1) % std::size(boost_);
+        boost_known_ += boost_known_ < std::size(boost_);
+    }
+
+    void CloseLog() {
+        open_ = false;
+    }
+    // The page keeps the lines of the moment it opens, the last at the bottom, so nothing moves while someone reads
+    void OpenLog() {
+        lines_.clear();
+        std::string place;
+        for (const auto& e : log_) {
+            if (!lines_.empty())
+                lines_.emplace_back();
+            if (e.place != place && !e.place.empty()) {
+                place = e.place;
+                lines_.push_back("{c:#FF7C88B8}" + place + "{/c}");
+            }
+            // Who speaks has a line of their own before the quotation mark
+            const auto first = e.text.find('\n');
+            const bool name = first != std::string::npos && first <= 16 && first + 1 < e.text.size() && e.text[first + 1] == '"';
+            std::size_t at = 0;
+            for (bool head = name; at <= e.text.size(); head = false) {
+                const auto end = std::min(e.text.find('\n', at), e.text.size());
+                std::string line = e.text.substr(at, end - at);
+                at = end + 1;
+                while (line.size() > LogWidth) {
+                    auto cut = line.rfind(' ', LogWidth);
+                    if (cut == std::string::npos || cut < LogWidth / 2)
+                        for (cut = LogWidth; (u8(line[cut]) & 0xC0) == 0x80; --cut) {}
+                    lines_.push_back(line.substr(0, cut));
+                    line.erase(0, cut + (line[cut] == ' '));
+                }
+                lines_.push_back(head ? "{c:#FFFFE040}" + line + "{/c}" : line);
+            }
+        }
+        const std::size_t most = std::size_t(LogBlock) * LogBlocks;
+        if (lines_.size() > most)
+            lines_.erase(lines_.begin(), lines_.end() - std::ptrdiff_t(most));
+        const std::size_t blocks = std::max<std::size_t>(1, (lines_.size() + LogBlock - 1) / LogBlock);
+        lines_.insert(lines_.begin(), blocks * LogBlock - lines_.size(), {});
+        open_ = true;
+    }
+    void PublishLog(const EdenDsmodHostApi& h) const {
+        const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
+        const int blocks = int(lines_.size()) / LogBlock;
+        num("log.pad", with_pad_);
+        num("log.touch", !with_pad_);
+        num("log.none", log_.empty());
+        num("log.blocks", blocks);
+        num("log.last", blocks - 1);
+        for (int i = 0; i < int(lines_.size()); ++i) {
+            char k[24];
+            std::snprintf(k, sizeof(k), "log%d.%d", i / LogBlock, i % LogBlock);
+            h.publish_text(h.userdata, k, lines_[std::size_t(i)].c_str());
+        }
+    }
+
     // The windows that are menus this page can show, found the way the game finds what to draw in them. Not among them: the panel, the texts
     // at the top, and what is more picture than text (the reels of Tifa and Cait Sith, the arena). 0 when the game's tables are not as known.
     static u32 MenuWindows(const EdenDsmodHostApi& h) {
@@ -922,8 +1113,11 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
 
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
-        // 0 the logo, 1 the party, 2 a battle, 3 the world map. The page follows its changes, so the first samples say 0 even when a game is on already
-        num("view", !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
+        // 0 the logo, 1 the party, 2 a battle, 3 the world map, 4 what was said. While the page has the controller it is always 4, whose B gives it back. The page follows its changes, so the first samples say 0 even when a game is on already
+        const bool log = with_pad_ || (open_ && loaded_ && samples_ >= 3);
+        num("view", log ? 4 : !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
+        if (log)
+            PublishLog(h);
         num("loaded", loaded_);
         num("battle", loaded_ && battle_);
         if (!loaded_)
@@ -1033,6 +1227,14 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
         num("scroll.y", menu_.scroll_y);
     }
 
+    Talk talk_[TalkWindows];
+    std::vector<Entry> log_;
+    std::vector<std::string> lines_; // of the page that is open
+    u32 said_ = 0;
+    bool open_ = false, with_pad_ = false;
+    int boost_ticks_ = 0;
+    u8 boost_[8]{}, boost_was_ = 0;
+    std::size_t boost_at_ = 0, boost_known_ = 0;
     bool loaded_ = false, battle_ = false;
     Menu menu_;
     Travel travel_;
@@ -1078,10 +1280,23 @@ void Sample(void* p, const EdenDsmodHostApi* h) {
     } catch (...) { // out of memory: this sample is skipped
     }
 }
-void Tick(void*, const EdenDsmodHostApi*) {}
+void Tick(void* p, const EdenDsmodHostApi* h) { // also while no page is up
+    try {
+        if (p && h)
+            static_cast<Reader*>(p)->Listen(*h);
+    } catch (...) {
+    }
+}
+EdenDsmodBool OnAction(void* p, const char* what, int64_t) {
+    try {
+        return p && what && static_cast<Reader*>(p)->Act(what) ? EDEN_DSMOD_TRUE : EDEN_DSMOD_FALSE;
+    } catch (...) {
+        return EDEN_DSMOD_FALSE;
+    }
+}
 
 const EdenDsmodModuleApi Api{EDEN_DSMOD_MODULE_ABI_VERSION, sizeof(EdenDsmodModuleApi), 0, EDEN_DSMOD_MODULE_ABI_HASH, TitleId,
-                             "FINAL FANTASY VII", EDEN_DSMOD_CAP_EXTENSIONS, &SupportsBuild, &Create, &Destroy, &Sample, &Tick};
+                             "FINAL FANTASY VII", EDEN_DSMOD_CAP_EXTENSIONS | EDEN_DSMOD_CAP_TICK_WHEN_HIDDEN | EDEN_DSMOD_CAP_WRITE_MEMORY, &SupportsBuild, &Create, &Destroy, &Sample, &Tick};
 const EdenDsmodModuleExtensions Extensions{EDEN_DSMOD_EXT_VERSION, sizeof(EdenDsmodModuleExtensions), EDEN_DSMOD_EXT_HASH,
                                            &Configure, &OnAction, &LoadImage};
 } // namespace

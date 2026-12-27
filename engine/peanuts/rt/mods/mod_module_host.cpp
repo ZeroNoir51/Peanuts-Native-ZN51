@@ -393,6 +393,11 @@ void ModRuntime::InitializeGameModule() {
         if (std::strcmp(name, "__relocation_delta") == 0) {
             return rt.nce_vtable_delta;
         }
+        if (std::strcmp(name, "@nav.active") == 0) {
+            // PNRT (zn51): controller focus as the last tick left it. The snapshot only gets it after the module ran, and is
+            // cleared before the next one.
+            return rt.nav_state.controller.Active() ? 1 : 0;
+        }
         if (const auto source = SourceQuery(rt, name)) {
             return *source;
         }

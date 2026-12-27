@@ -47,7 +47,10 @@ struct Game {
         std::memcpy(out, it->second.data() + (a - it->first), n);
         return 1;
     }
-    static int Write(void*, uint64_t, const void*, size_t) { std::fprintf(stderr, "ff7_test: the companion wrote to the game\n"); std::abort(); }
+    static int Write(void*, uint64_t a, const void* in, size_t n) {
+        if (a == Main + 0x12E60BA && n == 1) { std::memcpy(Ptr(a), in, 1); return 1; } // the booster, given back
+        std::fprintf(stderr, "ff7_test: the companion wrote to the game\n"); std::abort();
+    }
     static uint8_t* At(void*, uint64_t a, size_t n) { return a >= Main && a + n <= Main + BlockAt + 0x100000 ? Ptr(a) : nullptr; }
     // every page in a place of its own, apart from its neighbours: a read across two pages has to go through the table twice
     uint8_t* Pc(uint32_t pc) {
@@ -62,6 +65,14 @@ struct Game {
     }
     template <class T> void Set(uint32_t pc, T v) { for (size_t i = 0; i < sizeof(T); ++i) *Pc(pc + uint32_t(i)) = uint8_t(uint64_t(v) >> (8 * i)); }
     void Text(uint32_t pc, const char* s) { for (; *s; ++s) *Pc(pc++) = uint8_t(*s - 0x20); *Pc(pc) = 0xFF; }
+    /// A window that says something: '\n' a line, '"' the marks of speech
+    void Say(int w, int state, const std::string& s) {
+        const uint32_t r = 0xCFF5B8 + w * 0x30, b = 0xCC0428 + w * 0x100;
+        Set<uint32_t>(r, b); Set<uint16_t>(r + 0x2C, state);
+        uint32_t at = b; bool open = true;
+        for (char c : s) { *Pc(at++) = c == '\n' ? 0xE7 : c == '"' ? (open ? 0xB2 : 0xB3) : c == '\'' ? 0xB5 : uint8_t(c) >= 0x80 ? uint8_t(c) : uint8_t(c - 0x20); if (c == '"') open = !open; }
+        *Pc(at) = 0xFF;
+    }
     void Mode(uint16_t m) { Set<uint16_t>(0xCBF9DC, m); }
     void Char(int id, const char* name, int lv, int hp, int hpm, int mp, int mpm) {
         const uint32_t r = Save + 0x54 + id * 0x84;
@@ -220,6 +231,59 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
 }
 } // namespace
 
+void Ticks(PnRt* rt, int n) { for (int i = 0; i < n; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); } }
+void Pad(PnRt* rt, uint64_t b) { const int32_t a[4] = {}; pn_rt_pad_state(rt, 0, b, a); }
+bool Gated() { uint64_t b = 1; int32_t a[4] = {}; pn_rt_pad_gate(0, &b, a); return b == 0; }
+void Tap(PnRt* rt, uint32_t x, uint32_t y) { for (int i = 0; i < 4; ++i) { pn_rt_touch(rt, 1, x, y, 1); Ticks(rt, 1); } pn_rt_touch(rt, 1, x, y, 0); Ticks(rt, 2); }
+void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
+    constexpr uint64_t B = 1 << 1, R3 = 1 << 5, Up = 1 << 13, Down = 1 << 15;
+    uint8_t* boost = Game::Ptr(Main + 0x12E60BA);
+    g.Mode(1); g.Text(Save + 0xF0C, "Sector 7 Station");
+    Pad(rt, 0); Ticks(rt, 60);
+    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0);
+    Shot(rt, out / "20-nothing-said.png"); Page(rt, "talk", "R3 + down opens the dialogue");
+    Check(Gated(), "the game does not get the controller meanwhile");
+    Pad(rt, B); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "field", "B closes it");
+    Check(!Gated(), "the game has the controller again");
+    // As the game types: a page grows, the next one starts over
+    const std::string first = "Barret\n\"C'mon, newcomer.\nFollow me.\"", second = "Barret\n\"Second page!\"";
+    for (size_t n = 1; n <= first.size(); n += 3) { g.Say(0, 2, first.substr(0, n)); Ticks(rt, 1); }
+    g.Say(0, 14, first); Ticks(rt, 3);
+    for (size_t n = 1; n <= second.size(); n += 2) { g.Say(0, 2, second.substr(0, n)); Ticks(rt, 1); }
+    g.Say(0, 7, second); Ticks(rt, 2); g.Say(0, 0, ""); Ticks(rt, 2);
+    for (int i = 0; i < 2; ++i) { g.Say(1, 2, "The same twice."); Ticks(rt, 2); g.Say(1, 0, ""); Ticks(rt, 2); }
+    pn_rt_set_present(rt, 0); // nobody looks: it is kept all the same
+    g.Say(2, 2, "Cloud\n\"Said while the page\nwas hidden\xA9\x02"); Ticks(rt, 3); g.Say(2, 0, ""); Ticks(rt, 2);
+    pn_rt_set_present(rt, 1);
+    g.Say(0, 2, "Which one?\n    \xFE\xD4""Red\xFE\xD9\n    Blue\xFE\x7F\xFF\x7F, please"); Ticks(rt, 3); g.Say(0, 0, ""); Ticks(rt, 30);
+    *boost = 0; Ticks(rt, 12);
+    Pad(rt, R3 | Down); Ticks(rt, 1); *boost = 1; // what the game makes of the controller's leaving
+    Ticks(rt, 3); Pad(rt, 0);
+    Shot(rt, out / "21-said.png"); Page(rt, "talk", "what was said");
+    Check(*boost == 0, "the game's own help is as it was");
+    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "field", "the same buttons close it");
+    *boost = 1; Ticks(rt, 40); Check(*boost == 1, "R3 alone still turns the help on"); *boost = 0;
+    g.Text(Save + 0xF0C, "Mako Reactor");
+    for (int i = 0; i < 40; ++i) { g.Say(0, 2, "Jessie\n\"This is line number " + std::to_string(i) + " and it goes on for so long that the page has to break it in two.\""); Ticks(rt, 2); g.Say(0, 0, ""); Ticks(rt, 1); }
+    Shot(rt, out / "22-field-button.png", 20);
+    Pad(rt, R3 | Down); Ticks(rt, 3); Pad(rt, 0);
+    Shot(rt, out / "23-many.png");
+    const auto bottom = last;
+    Pad(rt, Up); Ticks(rt, 2); Pad(rt, 0);
+    Shot(rt, out / "24-up.png", 20);
+    { size_t n = 0; for (size_t i = 0; i < last.size(); ++i) n += last[i] != bottom[i]; Check(n > 20000, "up shows the lines before"); }
+    for (int i = 0; i < 2; ++i) { Pad(rt, Down); Ticks(rt, 2); Pad(rt, 0); Ticks(rt, 2); }
+    Shot(rt, out / "25-down.png", 20); Check(last == bottom, "down goes back to the end, and stays there");
+    g.Mode(2); Ticks(rt, 60); Page(rt, "talk", "a battle starts while the page has the controller: B is still there");
+    Pad(rt, B); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "battle", "B goes to the battle");
+    Pad(rt, R3 | Down); Ticks(rt, 3); Check(!Gated(), "in a battle the game keeps the controller"); Pad(rt, 0);
+    g.Mode(1); Ticks(rt, 60);
+    Tap(rt, 620, 158); Ticks(rt, 60); Page(rt, "talk", "the button opens it by touch");
+    Check(!Gated(), "by touch the game keeps the controller");
+    Shot(rt, out / "26-touch.png", 5);
+    Tap(rt, 1090, 70); Ticks(rt, 60); Page(rt, "field", "and closes it");
+}
+
 int main(int argc, char** argv) {
     if (argc != 3 && argc != 4) return 2;
     const std::filesystem::path out = argv[2];
@@ -323,6 +387,9 @@ int main(int argc, char** argv) {
     g.Mode(2);
     for (int i = 0; i < 40; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
     Check(Hidden() == 120, "another battle");
+    g.Mode(1); g.Set<uint32_t>(0xE3A7D0, 0);
+    Talks(g, rt, out);
+    g.Mode(2); Ticks(rt, 40);
     pn_rt_destroy(rt);
     Check(Hidden() == 0, "the companion ends: the panel is left alone");
     std::printf("%s\n", failed ? "FAILED" : "all ok");

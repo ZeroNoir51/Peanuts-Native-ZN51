@@ -126,6 +126,8 @@ what changed, if anything:
 - In the launcher, [JSch](https://github.com/mwiede/jsch) 2.28.10 for cloud saves over SFTP: BSD-style
   ([third_party/jsch/LICENSE.txt](../third_party/jsch/LICENSE.txt)), with its [JZlib](../third_party/jsch/LICENSE.JZlib.txt) and
   [jBCrypt](../third_party/jsch/LICENSE.jBCrypt.txt) parts under their own licences.
+- In the launcher, [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) 2.304 Bold, the performance overlay's typeface: "Copyright 2020 The JetBrains Mono Project
+  Authors", SIL Open Font License 1.1 ([third_party/jetbrains-mono/OFL.txt](../third_party/jetbrains-mono/OFL.txt)).
 - [Zstandard](https://github.com/facebook/zstd) 1.5.6's decompressor, which unpacks the shader library: "Copyright (c) Meta Platforms, Inc. and affiliates", BSD
   ([third_party/zstd/LICENSE](../third_party/zstd/LICENSE)).
 - [libadrenotools](https://github.com/bylaws/libadrenotools) with liblinkernsbypass, which load a custom GPU driver: "Copyright (c) 2021, Billy Laws", BSD-2-Clause

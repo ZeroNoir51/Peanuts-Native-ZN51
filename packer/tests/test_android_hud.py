@@ -97,6 +97,10 @@ class Wiring(unittest.TestCase):
         own = set(re.findall(r'"(\w+)", "\w+"', re.search(r'PARENT = java\.util\.Map\.of\((.*?)\);', s)[1]))
         lines = set(re.findall(r'\{"([a-z]+)", "[^"]*", "[a-z-]+"\}', s[s.index('PILL_LINES = '):s.index('lines(Context c)')]))
         self.assertEqual(lines, items | own)   # no switch without a line, no line without a switch
+        # zn51: the pill's own list has all its Full preset shows, and no build tag, which never shows with it
+        pill = set(re.findall(r'\{"([a-z]+)", "[^"]*", "[a-z-]+"\}', s[s.index('PILL_LINES = '):s.index('TABLE_LINES = ')]))
+        full = set(re.findall(r'"(\w+)"', re.search(r'PILL_FULL = \{(.*?)\};', s)[1]))
+        self.assertEqual(pill, full - {'memory'} | {'ram'})
 
     def test_pill(self):
         h = (OV / 'Hud.java').read_text()
@@ -108,8 +112,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (DECK) return deckTable(', h)
         d = (OV / 'DeckSpan.java').read_text()
         self.assertIn('GPU = 0xFF2E9762, CPU = 0xFF2E97CB, VRAM = 0xFFAD64C1, RAM = 0xFFC26693, ENGINE = 0xFFEB5B5B, BATT = 0xFFFF9078', d)   # MangoHud's defaults
-        self.assertIn('R.font.unispace_bold', d)
-        self.assertTrue((APP / 'main/res/font/unispace_bold.ttf').is_file())
+        self.assertIn('R.font.jetbrains_mono_bold', d)
+        self.assertTrue((APP / 'main/res/font/jetbrains_mono_bold.ttf').is_file())
         self.assertIn('PILL_MAX_WIDTH = 0.75f;', h)
         self.assertIn('getCurrentWindowMetrics().getBounds().width()', h)
         self.assertIn('if (pill) fitTo(view, view.getMeasuredWidth());', h)

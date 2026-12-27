@@ -8,8 +8,8 @@ import android.text.style.ReplacementSpan;
 
 /**
  * zn51: one piece of the overlay in the Steam Deck's look (MangoHud's defaults): a label in its category colour (GPU green, CPU blue, RAM pink, BATT orange, FPS
- * red), then cells of a white value and its unit, the unit small and raised as MangoHud's secondary font; everything in Unispace Bold (res/font, the face MangoHud
- * embeds) with a black outline, so it reads over the game without a background (the bar) or on MangoHud's half-black (the table). The table's rows are {@code width}
+ * red), then cells of a white value and its unit, the unit small and raised as MangoHud's secondary font; everything in JetBrains Mono Bold (res/font, an open licence:
+ * third_party/jetbrains-mono) with a black outline, so it reads over the game without a background (the bar) or on MangoHud's half-black (the table). The table's rows are {@code width}
  * ems wide with the label column {@code labelEm} and each cell's column {@code cellEm[i]}, values right-aligned in their columns, so the rows line up; the bar's
  * segments are as wide as their content ({@code width} 0). A caption row (small, no cells) is drawn at the small size. It replaces its placeholder, so Overlay.key
  * sees every change of a value or colour.
@@ -25,10 +25,10 @@ final class DeckSpan extends ReplacementSpan {
 
     private static Typeface face = Typeface.MONOSPACE;
 
-    /** Loads Unispace Bold once (Hud.table); the system's monospace until then or when it cannot */
+    /** Loads JetBrains Mono Bold once (Hud.table); the system's monospace until then or when it cannot */
     static void load(Context c) {
         if (face != Typeface.MONOSPACE) return;
-        try { face = c.getResources().getFont(dev.peanuts.app.R.font.unispace_bold); } catch (RuntimeException e) { android.util.Log.w("peanuts", "[overlay] Unispace: " + e); }
+        try { face = c.getResources().getFont(dev.peanuts.app.R.font.jetbrains_mono_bold); } catch (RuntimeException e) { android.util.Log.w("peanuts", "[overlay] font: " + e); }
     }
 
     static final class Cell {

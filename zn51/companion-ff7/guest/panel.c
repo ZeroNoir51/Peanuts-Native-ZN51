@@ -5,6 +5,9 @@
 //   - window 0, the panel with names, HP, MP and gauges, is left out as if it were closed;
 //   - the windows of the module's mask, the menus, run as always but draw nothing: every text, number, icon and scroll bar they would have
 //     drawn is written down in the mailbox instead, with its place on the game's 640x480 screen, and so is the hand. The module shows them.
+// On the world map a second countdown leaves out the small map in the corner, which the page shows large. The large one that the player asks
+// for (Select) stays.
+//
 // Every other window goes on to the game's own function, and so does everything once the countdown is over: the panel and the menus come
 // back by themselves when the page is hidden or the module stops.
 //
@@ -35,7 +38,8 @@ struct Mailbox {
     u32 countdown, mask; // the module's
     u32 frames;          // finished ones; the last is in frame[(frames - 1) & 1]
     u32 window;          // 1 + the window whose drawing is being written down, 0 = none
-    u8 pad[0x1000 - 16];
+    u32 map;             // the module's: the countdown that leaves the small world map out
+    u8 pad[0x1000 - 20];
     struct Frame frame[2];
 };
 _Static_assert(sizeof(struct Mailbox) == 0x4000, "the plan's mailbox");
@@ -47,6 +51,7 @@ extern void main_d5dfe0(void);       // x86 0x6D8359: the same for the low resol
 extern void main_d3e340(void);       // x86 0x6D797C (list, window): only what is in it
 extern void main_d1a7c0(void);       // x86 0x6CF5C5: after the windows, the hand
 extern void main_d1d3a0(void);       // x86 0x6D0022: the same for the low resolution
+extern void main_f3c600(void);       // x86 0x767D68: builds the world's map and its points for this frame
 extern void main_abd250(void);       // x86 0x66E272: room for a drawing, eax = 0 when there is none
 
 static inline struct Mailbox* Box(void) {
@@ -61,6 +66,17 @@ static inline struct Regs* X86(void) {
 }
 static inline u32 Arg(struct Regs* r, u32 i) { return *(u32*)main_10fc3a0(r->esp + 4 + i * 4); }
 static inline void Return(struct Regs* r) { r->esp += 4; }
+
+// 0xE3A898: which map is up: 0 the small one, 1 the large one, 2 none (the game then leaves this function at once too)
+void world_map(void) {
+    struct Mailbox* m = Box();
+    if (m->map) {
+        --m->map;
+        if (*(u32*)main_10fc3a0(0xE3A898) == 0)
+            return Return(X86());
+    }
+    main_f3c600();
+}
 
 static int Menu(struct Mailbox* m, u32 window) { return m->countdown && window && window < 32 && (m->mask >> window & 1); }
 static struct Frame* Current(struct Mailbox* m) { return &m->frame[m->frames & 1]; }

@@ -25,6 +25,7 @@ constexpr struct { uint64_t at; uint32_t was; } Sites[] = {
     {0xD1BA34, 0x97F68607}, {0xD1C65C, 0x97F682FD}, {0xABD250, 0xA9BE4FF4}, {0x10E3E30, 0xF81B0FF9},
     {0x10E4110, 0xF81C0FF7}, {0x10E3C90, 0xF0000F68}, {0xCE3E20, 0xFC190FE8}, {0xCB0D60, 0xFC1B0FE8},
     {0xCC6270, 0xFC1A0FE8}, {0x10E5CA0, 0xB0000F68}, {0xD74780, 0xA9BE4FF4},
+    {0xF2AAF4, 0x940046C3},
 };
 
 struct Game {
@@ -85,6 +86,7 @@ void Check(bool ok, const char* what) { std::printf("%s: %s\n", ok ? "ok" : "FAI
 /// The word the module keeps for guest/panel.c: above 0 the game leaves its battle panel out
 uint32_t Hidden() { uint32_t v; std::memcpy(&v, Game::Ptr(block + block_size - 0x4000), 4); return v; }
 uint8_t* Mail(uint32_t at) { return Game::Ptr(block + block_size - 0x4000 + at); }
+uint32_t MapHidden() { uint32_t v; std::memcpy(&v, Game::Ptr(block + block_size - 0x4000 + 0x10), 4); return v; }
 uint32_t Mail32(uint32_t at) { uint32_t v; std::memcpy(&v, Mail(at), 4); return v; }
 
 // What guest/panel.c would write for one frame
@@ -283,6 +285,35 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 10; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
     Check(Hidden() == 120, "with the page back it is out again");
 
+    // The world map: the player at Midgar's gate, walks north-east, a vehicle in the sea, and what is no vehicle
+    const auto thing = [&](uint32_t at, uint32_t next, int kind, int x, int y, int area) {
+        g.Set<uint32_t>(at, next); g.Set<uint32_t>(at + 0xC, uint32_t(x)); g.Set<uint32_t>(at + 0x14, uint32_t(y));
+        g.Set<uint16_t>(at + 0x4A, uint16_t(area << 9 | 1 << 14 | 9)); g.Set<uint8_t>(at + 0x50, uint8_t(kind));
+    };
+    const uint8_t kinds[] = {0, 3, 5, 6, 13, 19};
+    for (uint32_t i = 0; i < 6; ++i) g.Set<uint8_t>(0x96DF08 + i, kinds[i]);
+    g.Set<uint32_t>(0xE045E8, 0); g.Set<uint32_t>(0xE3A7D0, 0);
+    g.Mode(3);
+    Shot(rt, out / "13-world-setting-up.png"); Page(rt, "field", "the world map is being set up");
+    Check(MapHidden() == 0, "until it is read the small map stays");
+    thing(0xE39A10, 0xE39AF0, 0, 184000, 124000, 0); thing(0xE39AF0, 0xE39BD0, 5, 160000, 90000, 17); thing(0xE39BD0, 0, 24, 100000, 100000, 3);
+    g.Set<uint32_t>(0xE39A00, 0xE39A10); g.Set<uint32_t>(0xE3A7D0, 0xE39A10);
+    Shot(rt, out / "14-world.png", 200); Page(rt, "world", "the world map");
+    Check(MapHidden() == 120 && Hidden() == 0, "the small map is left out, the battle panel is not");
+    Check(Pixels(0x5AF0FF, 640, 480, 710, 510) > 60 && Pixels(0x5AF0FF, 0, 116, 1240, 1080) < 600, "one vehicle, at its place");
+    Check(Pixels(0xFF3C3C, 750, 615, 800, 660) > 100, "the player before the first step");
+    thing(0xE39A10, 0xE39AF0, 0, 200000, 108000, 1);
+    Shot(rt, out / "15-world-moved.png"); Page(rt, "world", "after some steps");
+    Check(Pixels(0xFF3C3C, 0, 116, 1240, 1080) == 0 && Pixels(0xFFFFFF, 803, 530, 880, 610) > 100, "an arrow now");
+    g.Set<uint32_t>(0xE045E8, 2);
+    Shot(rt, out / "16-under-water.png"); Page(rt, "field", "under water");
+    Check(MapHidden() == 0, "there the game's map stays");
+    g.Set<uint32_t>(0xE045E8, 0);
+    for (int i = 0; i < 10; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
+    Check(MapHidden() == 120, "up again");
+    g.Mode(2);
+    Shot(rt, out / "17-battle-from-the-map.png"); Page(rt, "battle", "a battle on the way");
+    Check(MapHidden() == 0 && Hidden() == 120, "the panel's turn");
     g.Mode(0);
     for (int i = 0; i < 10; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
     Page(rt, "battle", "a moment between two modules");

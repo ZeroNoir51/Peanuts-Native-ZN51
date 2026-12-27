@@ -12,6 +12,7 @@ PATCHES = (
     (0xABD250, 'f44fbea9', 'b', 'enter_room'), (0x10E3E30, 'f90f1bf8', 'b', 'enter_text'), (0x10E4110, 'f70f1cf8', 'b', 'enter_text_2'),
     (0x10E3C90, '680f00f0', 'b', 'enter_letter'), (0xCE3E20, 'e80f19fc', 'b', 'enter_number'), (0xCB0D60, 'e80f1bfc', 'b', 'enter_icon'),
     (0xCC6270, 'e80f1afc', 'b', 'enter_glyph'), (0x10E5CA0, '680f00b0', 'b', 'enter_needed'), (0xD74780, 'f44fbea9', 'b', 'enter_scroll'),
+    (0xF2AAF4, 'c3460094', 'bl', 'world_map'),
 )
 KINDS = {275: 'adrp', 277: 'add_lo12', 282: 'branch26', 283: 'branch26', 285: 'ldr32_lo12', 286: 'ldr64_lo12'}  # ELF relocation types
 

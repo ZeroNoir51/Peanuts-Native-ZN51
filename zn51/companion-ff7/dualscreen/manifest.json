@@ -6241,6 +6241,139 @@
      "y_bind": "hand.y"
     }
    ]
+  },
+  {
+   "id": "world",
+   "title": "world",
+   "widgets": [
+    {
+     "type": "label",
+     "rect": [
+      620,
+      14,
+      0,
+      0
+     ],
+     "text_scale": 12,
+     "color": "#FFFFFFFF",
+     "bind_text": "area",
+     "align": "center",
+     "fit_text": true,
+     "text_min_scale": 6,
+     "wrap_width": 1160,
+     "max_lines": 1
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      116,
+      1240,
+      964
+     ],
+     "src": "module:world"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      30,
+      30
+     ],
+     "src": "file:vehicle.png",
+     "x_bind": "v0.x",
+     "y_bind": "v0.y",
+     "need_bind": "v0.on"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      30,
+      30
+     ],
+     "src": "file:vehicle.png",
+     "x_bind": "v1.x",
+     "y_bind": "v1.y",
+     "need_bind": "v1.on"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      30,
+      30
+     ],
+     "src": "file:vehicle.png",
+     "x_bind": "v2.x",
+     "y_bind": "v2.y",
+     "need_bind": "v2.on"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      30,
+      30
+     ],
+     "src": "file:vehicle.png",
+     "x_bind": "v3.x",
+     "y_bind": "v3.y",
+     "need_bind": "v3.on"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      30,
+      30
+     ],
+     "src": "file:vehicle.png",
+     "x_bind": "v4.x",
+     "y_bind": "v4.y",
+     "need_bind": "v4.on"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      36,
+      36
+     ],
+     "src": "file:here.png",
+     "x_bind": "me.spot.x",
+     "y_bind": "me.spot.y",
+     "need_bind": "me.spot"
+    },
+    {
+     "type": "image",
+     "color": "#FFFFFF",
+     "rect": [
+      0,
+      0,
+      60,
+      60
+     ],
+     "src": "file:arrow.png",
+     "x_bind": "me.x",
+     "y_bind": "me.y",
+     "rotate_bind": "me.turn",
+     "need_bind": "me.moving"
+    }
+   ]
   }
  ],
  "page_binds": [
@@ -6269,6 +6402,16 @@
    "equals": 2,
    "when_equal": {
     "page": "battle",
+    "transition": "fade",
+    "duration_ms": 450,
+    "easing": "ease_in_out"
+   }
+  },
+  {
+   "point": "view",
+   "equals": 3,
+   "when_equal": {
+    "page": "world",
     "transition": "fade",
     "duration_ms": 450,
     "easing": "ease_in_out"

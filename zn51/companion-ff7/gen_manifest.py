@@ -33,6 +33,32 @@ def gradient(name, left, right):
                 chunk(b'IDAT', zlib.compress(row * 4, 9)) + chunk(b'IEND', b''))
 
 
+def marker(name, size, inside):
+    """A picture for the map: inside(x, y) with x, y in -1..1 gives a colour or None."""
+    rows, fine = b'', 4
+    for y in range(size):
+        rows += b'\0'
+        for x in range(size):
+            hits = [c for i in range(fine * fine) if (c := inside(((x + (i % fine + .5) / fine) / size) * 2 - 1, ((y + (i // fine + .5) / fine) / size) * 2 - 1))]
+            rows += bytes(sum(c[k] for c in hits) // len(hits) for k in range(3)) + bytes([255 * len(hits) // fine ** 2]) if hits else bytes(4)
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    with open(os.path.join(HERE, 'dualscreen', name), 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows, 9)) +
+                chunk(b'IEND', b''))
+
+
+def arrow(x, y):
+    """Points up; white in a red border in a dark one."""
+    def deep(m): # how far inside the shape grown by m
+        half = (y + .8 + m) * .42
+        return y > -.8 - m and abs(x) < half and y < .62 + m - .38 * max(0, 1 - abs(x) / .5)
+    return (255, 255, 255) if deep(-.16) else (230, 30, 40) if deep(0) else (20, 10, 30) if deep(.1) else None
+
+
+def spot(fill):
+    return lambda x, y: fill if x * x + y * y < .4 else (15, 15, 35) if x * x + y * y < .95 else None
+
+
 def stat(p, name, bar, x, y, w, h, size, gate, dy):
     """HP or MP: the word, the bar and the numbers, whose colour says how bad it is."""
     g = gate['need_bind']
@@ -125,6 +151,17 @@ fighting = [
     label(1040, 14, 'GIL', 4, DIM, align='right', **battle),
     dict(type='value', rect=[1215, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
 ] + [w for i in range(3) for w in fight(i)] + menus()
+# The world map, as large as the page is wide: the places are the module's MapX, MapY, MapW, MapH; the picture is drawn there from the player's own game
+world = [
+    label(W // 2, 14, bind_text='area', scale=12, align='center', fit_text=True, text_min_scale=6, wrap_width=1160, max_lines=1),
+    dict(type='image', color='#FFFFFF', rect=[0, 116, 1240, 964], src='module:world'),
+] + [dict(type='image', color='#FFFFFF', rect=[0, 0, 30, 30], src='file:vehicle.png', x_bind=f'v{i}.x', y_bind=f'v{i}.y', need_bind=f'v{i}.on') for i in range(5)] + [
+    dict(type='image', color='#FFFFFF', rect=[0, 0, 36, 36], src='file:here.png', x_bind='me.spot.x', y_bind='me.spot.y', need_bind='me.spot'),
+    dict(type='image', color='#FFFFFF', rect=[0, 0, 60, 60], src='file:arrow.png', x_bind='me.x', y_bind='me.y', rotate_bind='me.turn', need_bind='me.moving'),
+]
+marker('arrow.png', 152, arrow)
+marker('here.png', 88, spot((255, 60, 60)))
+marker('vehicle.png', 60, spot((90, 240, 255)))
 gradient('hp.png', (0, 128, 255), (200, 200, 200))
 gradient('mp.png', (0, 255, 128), (200, 200, 200))
 
@@ -141,9 +178,9 @@ manifest = {
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
     'nav': False,
     'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
-              {'id': 'battle', 'title': 'battle', 'widgets': fighting}],
+              {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world}],
     'page_binds': [{'point': 'view', 'equals': i, 'when_equal': {'page': p, 'transition': 'fade', 'duration_ms': 450, 'easing': 'ease_in_out'}}
-                   for i, p in enumerate(('waiting', 'field', 'battle'))],
+                   for i, p in enumerate(('waiting', 'field', 'battle', 'world'))],
 }
 out = os.path.join(HERE, 'dualscreen', 'manifest.json')
 with open(out, 'w', encoding='utf-8') as f:

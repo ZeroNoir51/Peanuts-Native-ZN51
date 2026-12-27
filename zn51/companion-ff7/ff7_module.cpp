@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. It only reads the game's data. While its page is
-// up in a battle it asks the game to leave out its panel and to write its menus down instead of drawing them, through the package's load
+// up in a battle or on the world map it asks the game to leave out its panel and to write its menus down instead of drawing them, through the package's load
 // plan (guest/panel.c); nothing else is written.
 //
 // The Switch game is the PC game recompiled, and it still names its data by the PC's 32-bit addresses. main turns one into a
@@ -8,6 +8,7 @@
 // at main+0x12EACE8 (.bss). Peek() does the same, so every address below is the PC game's own.
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -48,8 +49,22 @@ constexpr u32 WindowTable = 0xDC3630; // pointer to their records: s16 x, y; +0x
 constexpr u32 WindowSize = 0x98;
 constexpr u32 ContentsCase = 0x6D7B5A; // how x86 0x6D797C finds what a window shows: a u8 per window at +0x44 picks one of these addresses
 
+// The world map
+constexpr u32 WorldKind = 0xE045E8;    // u32: 0 the world, 2 under water, 3 the snowfield
+constexpr u32 WorldPlayer = 0xE3A7D0;  // pointer to who the player moves; 0 while the map is being set up
+constexpr u32 WorldFirst = 0xE39A00;   // pointer to the first thing on the map, each begins with a pointer to the next
+constexpr u32 WorldVehicles = 0x96DF08; // the kinds the game puts on its own map as points, s8: 0 the player, 1..5 the vehicles
+// One of them: s32 x, height, y at +0xC; u16 +0x4A the ground under it, whose bits 9..13 are the area; u8 +0x50 its kind
+constexpr u32 ThingSize = 0x51;
+constexpr int WorldW = 9 * 32768, WorldH = 7 * 32768;
+constexpr int MapX = 0, MapY = 116, MapW = 1240, MapH = 964; // the page's place for it (gen_manifest.py)
+constexpr int Vehicles = 5;
+constexpr const char* Areas[] = {"Midgar Area", "Grasslands Area", "Junon Area", "Corel Area", "Gold Saucer Area", "Gongaga Area",
+                                 "Cosmo Area", "Nibel Area", "Rocket Launch Pad Area", "Wutai Area", "Woodlands Area", "Icicle Area",
+                                 "Mideel Area", "North Corel Area", "Cactus Island", "Goblin Island", "Round Island", "Sea"};
+
 // The mailbox, as guest/panel.c has it
-constexpr u32 MailMask = 4, MailFrames = 8, MailFrame = 0x1000, MailFrameSize = 0x1800, MailRecord = 64, MailMost = 95;
+constexpr u32 MailMask = 4, MailFrames = 8, MailMap = 0x10, MailFrame = 0x1000, MailFrameSize = 0x1800, MailRecord = 64, MailMost = 95;
 enum Kind : u8 { KindText = 1, KindLetter, KindNumber, KindIcon, KindScroll, KindGlyph };
 
 // The page's place for the menus (gen_manifest.py): the bottom of the game's 640 x 480 screen, enlarged
@@ -62,7 +77,7 @@ constexpr int MenuTexts = 40, MenuIcons = 16, ScrollThumb = 45;
 constexpr double DigitWidth = 3.4; // of the page's font, by size
 
 // Mode's values (FFNx, enum ff7_game_modes)
-constexpr u16 ModeBattle = 2;
+constexpr u16 ModeBattle = 2, ModeWorld = 3;
 bool Playing(u16 mode) {
     switch (mode) {
     case 0:                              // starting
@@ -275,7 +290,143 @@ bool Boxes(std::string_view key, std::vector<u8>& out, u32& w, u32& h) {
     return true;
 }
 
-// Keys: "module:face/<character id>", "module:title", "module:icon/<Icon>" and "module:menu/<Boxes>"
+// ---- The world map: drawn from the player's own wm0.map, the ground the game itself walks on ----
+//
+// 63 blocks of 0xB800 bytes, 9 to a row (6 more stand in for some of them as the story goes on: not drawn), each of 4 x 4 pieces. A block
+// begins with where its 16 pieces are; a piece is u32 size and LZSS data: u16 triangles, u16 corners; per triangle u8 corner[3], u8 whose low
+// 5 bits are the kind of ground, 8 bytes; per corner s16 x, height, y, 0; then per corner s16 normal[3], 0 (east, down, north). A piece is 8192 wide.
+constexpr const char* WorldFile = "base:ff7/workingdir/data/wm/wm0.map";
+constexpr u32 WorldBlock = 0xB800;
+
+std::vector<u8> Unpack(const u8* in, std::size_t n) {
+    std::vector<u8> out;
+    u8 ring[4096]{};
+    u32 w = 0xFEE;
+    const auto put = [&](u8 c) { out.push_back(c); ring[w] = c; w = (w + 1) & 4095; };
+    for (std::size_t i = 0; i < n;) {
+        const u8 flags = in[i++];
+        for (int bit = 0; bit < 8 && i < n; ++bit) {
+            if (flags >> bit & 1) {
+                put(in[i++]);
+            } else if (i + 1 < n) {
+                const u32 from = in[i] | (in[i + 1] & 0xF0u) << 4, count = (in[i + 1] & 15u) + 3;
+                i += 2;
+                for (u32 k = 0; k < count; ++k)
+                    put(ring[(from + k) & 4095]);
+            } else {
+                return out;
+            }
+        }
+    }
+    return out;
+}
+
+bool World(const EdenDsmodHostApi& h, std::vector<u8>& out) {
+    enum : u8 { Flat = 1, Water = 2 };
+    struct Ground { u8 r, g, b, how; };
+    static constexpr Ground Grounds[32] = {
+        {112, 186, 78, 0} /* grass */, {30, 112, 56, 0} /* forest */, {146, 116, 88, 0} /* mountain */, {16, 44, 96, Water} /* sea */,
+        {74, 150, 222, Water}, {58, 134, 214, Water} /* river */, {44, 104, 178, Water} /* shallow */, {74, 124, 66, 0} /* swamp */,
+        {236, 208, 130, 0} /* desert */, {226, 200, 128, 0} /* wasteland */, {236, 242, 250, 0} /* snow */, {150, 180, 110, 0},
+        {186, 160, 124, 0} /* cliff */, {190, 120, 70, Flat} /* bridge */, {190, 120, 70, Flat} /* bridge */, {112, 186, 78, 0},
+        {160, 146, 92, 0} /* hillside */, {238, 222, 160, 0} /* beach */, {120, 120, 134, Flat}, {190, 104, 64, 0} /* canyon */,
+        {150, 126, 100, 0} /* pass */, {190, 120, 70, Flat}, {120, 180, 230, Water} /* waterfall */, {112, 186, 78, 0},
+        {240, 200, 120, 0} /* the Gold Saucer's desert */, {92, 160, 62, 0} /* jungle */, {16, 44, 96, Water} /* sea */, {96, 72, 84, 0} /* crater */,
+        {214, 172, 104, 0}, {170, 150, 130, Flat}, {120, 100, 90, 0}, {112, 186, 78, 0}};
+    constexpr int Fine = 2, W = MapW * Fine, H = MapH * Fine;
+    std::vector<u8> px(std::size_t(W) * H * 4); // colour and whether it is water
+    for (std::size_t i = 0; i < px.size(); i += 4)
+        px[i] = Grounds[3].r, px[i + 1] = Grounds[3].g, px[i + 2] = Grounds[3].b, px[i + 3] = 1;
+    const double sx = double(W) / WorldW, sy = double(H) / WorldH;
+    std::vector<u8> block(WorldBlock);
+    for (int b = 0; b < 63; ++b) {
+        if (h.read_romfs(h.userdata, WorldFile, u64(b) * WorldBlock, block.data(), WorldBlock) != WorldBlock)
+            return false;
+        for (int piece = 0; piece < 16; ++piece) {
+            const u32 at = dsmod_sdk::Le32(block.data() + piece * 4);
+            if (at > WorldBlock - 4)
+                return false;
+            const u32 size = dsmod_sdk::Le32(block.data() + at);
+            if (size > WorldBlock - 4 - at)
+                return false;
+            const auto d = Unpack(block.data() + at + 4, size);
+            if (d.size() < 4)
+                return false;
+            const u32 triangles = dsmod_sdk::Le16(d.data()), corners = dsmod_sdk::Le16(d.data() + 2);
+            const std::size_t first = 4 + std::size_t(triangles) * 12, normals = first + std::size_t(corners) * 8;
+            if (d.size() < normals + std::size_t(corners) * 8)
+                return false;
+            const int ox = b % 9 * 32768 + piece % 4 * 8192, oy = b / 9 * 32768 + piece / 4 * 8192;
+            const auto s16_at = [&](std::size_t i) { return double(s16(dsmod_sdk::Le16(d.data() + i))); };
+            for (u32 t = 0; t < triangles; ++t) {
+                const u8* r = d.data() + 4 + t * 12;
+                double x[3], y[3], light[3];
+                for (int i = 0; i < 3; ++i) {
+                    if (r[i] >= corners)
+                        return false;
+                    const std::size_t v = first + r[i] * 8u, n = normals + r[i] * 8u;
+                    x[i] = (ox + s16_at(v)) * sx;
+                    y[i] = (oy + s16_at(v + 4)) * sy;
+                    light[i] = std::clamp((s16_at(n + 4) - s16_at(n)) / 4096.0, -1.0, 1.0); // from the north-west
+                }
+                const Ground& g = Grounds[r[3] & 31];
+                const double area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+                if (std::abs(area) < 1e-9)
+                    continue;
+                const int x0 = std::max(0, int(std::min({x[0], x[1], x[2]}) - 0.5)), x1 = std::min(W - 1, int(std::max({x[0], x[1], x[2]}) + 0.5)),
+                          y0 = std::max(0, int(std::min({y[0], y[1], y[2]}) - 0.5)), y1 = std::min(H - 1, int(std::max({y[0], y[1], y[2]}) + 0.5));
+                for (int py = y0; py <= y1; ++py)
+                    for (int qx = x0; qx <= x1; ++qx) {
+                        const double cx = qx + 0.5, cy = py + 0.5;
+                        const double w1 = ((cx - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (cy - y[0])) / area,
+                                     w2 = ((x[1] - x[0]) * (cy - y[0]) - (cx - x[0]) * (y[1] - y[0])) / area, w0 = 1 - w1 - w2;
+                        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6)
+                            continue;
+                        const double lit = g.how ? 1.0 : 1.0 + 0.45 * (w0 * light[0] + w1 * light[1] + w2 * light[2]);
+                        u8* o = px.data() + (std::size_t(py) * W + u32(qx)) * 4;
+                        o[0] = u8(std::min(255.0, g.r * lit)), o[1] = u8(std::min(255.0, g.g * lit)), o[2] = u8(std::min(255.0, g.b * lit));
+                        o[3] = g.how == Water;
+                    }
+            }
+        }
+    }
+    // A dark line along the land's edge, then to the page's size, and the towns the game's own map has points for
+    static constexpr struct { int x, y; } Towns[] = {{129024, 72363}, {37956, 88474}, {156331, 89293}, {201660, 112230}, {185549, 120013}, {83831, 120695}, {110319, 124382}, {140902, 124791}, {92433, 136124}, {239206, 137489}, {169847, 146364}, {120422, 154146}, {203298, 169574}, {87245, 170257}, {169984, 182272}, {220092, 201660}};
+    out.resize(std::size_t(MapW) * MapH * 4);
+    for (int y = 0; y < MapH; ++y)
+        for (int x = 0; x < MapW; ++x) {
+            u32 sum[3]{};
+            for (int i = 0; i < Fine * Fine; ++i) {
+                const int qx = x * Fine + i % Fine, qy = y * Fine + i / Fine;
+                const u8* p = px.data() + (std::size_t(qy) * W + u32(qx)) * 4;
+                bool edge = false;
+                if (!p[3])
+                    edge = (qx && p[-1]) || (qx + 1 < W && p[7]) || (qy && *(p + 3 - W * 4)) || (qy + 1 < H && *(p + 3 + W * 4));
+                for (int c = 0; c < 3; ++c)
+                    sum[c] += edge ? p[c] * 2u / 5 : p[c];
+            }
+            u8* o = out.data() + (std::size_t(y) * MapW + u32(x)) * 4;
+            for (int c = 0; c < 3; ++c)
+                o[c] = u8(sum[c] / (Fine * Fine));
+            o[3] = 255;
+        }
+    for (const auto& t : Towns) {
+        constexpr double Out = 9.5, In = 6.5;
+        const double cx = double(t.x) * MapW / WorldW, cy = double(t.y) * MapH / WorldH;
+        for (int y = std::max(0, int(cy - Out - 1)); y < std::min(MapH, int(cy + Out + 2)); ++y)
+            for (int x = std::max(0, int(cx - Out - 1)); x < std::min(MapW, int(cx + Out + 2)); ++x) {
+                const double far = std::sqrt((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy));
+                const double all = std::clamp(Out + 0.5 - far, 0.0, 1.0), in = std::clamp(In + 0.5 - far, 0.0, 1.0);
+                static constexpr double Ring[] = {30, 12, 24}, Dot[] = {255, 236, 70};
+                u8* o = out.data() + (std::size_t(y) * MapW + u32(x)) * 4;
+                for (int c = 0; c < 3; ++c)
+                    o[c] = u8(o[c] * (1 - all) + (Ring[c] * (1 - in) + Dot[c] * in) * all);
+            }
+    }
+    return true;
+}
+
+// Keys: "module:world", "module:face/<character id>", "module:title", "module:icon/<Icon>" and "module:menu/<Boxes>"
 EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void* to, EdenDsmodImageSink sink) {
     try {
         if (!h || !key || !sink || !h->read_romfs)
@@ -291,6 +442,13 @@ EdenDsmodBool LoadImage(void*, const EdenDsmodHostApi* h, const char* key, void*
             if (!(kind == "module:icon/" ? Icon(*h, k.substr(kind.size()), px) : Boxes(k.substr(kind.size()), px, pw, ph)))
                 return EDEN_DSMOD_FALSE;
             sink(to, pw, ph, px.data(), px.size());
+            return EDEN_DSMOD_TRUE;
+        }
+        if (k == "module:world") {
+            std::vector<u8> px;
+            if (!World(*h, px))
+                return EDEN_DSMOD_FALSE;
+            sink(to, MapW, MapH, px.data(), px.size());
             return EDEN_DSMOD_TRUE;
         }
         std::string name = "buster";
@@ -347,6 +505,15 @@ struct Menu {
     int hand_x = 0, hand_y = 0, scroll_x = 0, scroll_y = 0;
 };
 
+// Where the player and the vehicles are, on the page
+struct Travel {
+    bool on = false, turned = false;
+    int area = 0, x = 0, y = 0;
+    int from_x = 0, from_y = 0; // on the world: where the way was last taken from
+    int turn = 0;               // degrees from north, clockwise
+    struct Point { bool on = false; int x = 0, y = 0; } vehicles[Vehicles];
+};
+
 class Reader {
 public:
     void SetMailbox(const EdenDsmodHostExtensions* e) {
@@ -361,6 +528,10 @@ public:
             mailbox_.store_u32(mailbox_.userdata, MailMask, hide ? menus : 0);
         mailbox_.store_u32(mailbox_.userdata, 0, hide ? PanelHidden : 0);
     }
+    void HideMap(bool hide) {
+        if (mailbox_.store_u32 && mailbox_.mailbox_size >= MailMap + 4)
+            mailbox_.store_u32(mailbox_.userdata, MailMap, hide ? PanelHidden : 0);
+    }
     void Sample(const EdenDsmodHostApi& h) {
         samples_ += samples_ < 3;
         u16 mode = 0;
@@ -374,7 +545,9 @@ public:
         if (!ready) {
             // A change of module can pass through 0 for a moment: the page only goes back to the logo when it lasts.
             HidePanel(false);
+            HideMap(false);
             menu_ = {};
+            travel_ = {};
             if (loaded_ && ++missing_ < 30 && mode != 20)
                 return Publish(h);
             loaded_ = false;
@@ -392,8 +565,11 @@ public:
         const u32 menus = hide ? MenuWindows(h) : 0;
         if (!menus || !ReadMenu(h, menus))
             menu_ = {};
+        if (mode != ModeWorld || !ReadWorld(h))
+            travel_ = {};
         Publish(h);
         HidePanel(hide, menus);
+        HideMap(travel_.on);
     }
 
 private:
@@ -445,6 +621,59 @@ private:
                 return true;
         }
         return false;
+    }
+
+    static bool Thing(const EdenDsmodHostApi& h, u32 at, u8 (&r)[ThingSize], int& x, int& y) {
+        if (!at || !Peek(h, at, r, sizeof(r)))
+            return false;
+        const s32 wx = s32(dsmod_sdk::Le32(r + 0xC)), wy = s32(dsmod_sdk::Le32(r + 0x14));
+        x = wx, y = wy;
+        return wx >= 0 && wx < WorldW && wy >= 0 && wy < WorldH;
+    }
+    static int PageX(int x) { return MapX + int(s64(x) * MapW / WorldW); }
+    static int PageY(int y) { return MapY + int(s64(y) * MapH / WorldH); }
+
+    // false under water, on the snowfield and while the map is being set up: the party's page then
+    bool ReadWorld(const EdenDsmodHostApi& h) {
+        u8 four[4], me[ThingSize], kinds[1 + Vehicles];
+        int x = 0, y = 0;
+        if (!Peek(h, WorldKind, four, 4) || dsmod_sdk::Le32(four) || !Peek(h, WorldPlayer, four, 4) || !Thing(h, dsmod_sdk::Le32(four), me, x, y))
+            return false;
+        if (ground_ < 0) // without the ground there is nothing to show: the game's own map stays
+            ground_ = h.read_romfs && h.read_romfs(h.userdata, WorldFile, 0, four, 4) == 4;
+        if (!ground_)
+            return false;
+        Travel t = travel_;
+        for (auto& v : t.vehicles)
+            v = {};
+        t.area = dsmod_sdk::Le16(me + 0x4A) >> 9 & 31;
+        t.x = PageX(x);
+        t.y = PageY(y);
+        const int dx = x - t.from_x, dy = y - t.from_y, far = std::max(std::abs(dx), std::abs(dy));
+        if (!t.on || far > 32768) { // just arrived, or over the edge of the map
+            t.from_x = x, t.from_y = y;
+        } else if (far > 192) {
+            t.turn = (int(std::lround(std::atan2(double(dx), double(-dy)) * 57.29578)) + 360) % 360;
+            t.turned = true;
+            t.from_x = x, t.from_y = y;
+        }
+        t.on = true;
+        if (Peek(h, WorldVehicles, kinds, sizeof(kinds)) && Peek(h, WorldFirst, four, 4)) {
+            u32 at = dsmod_sdk::Le32(four);
+            for (int n = 0; at && n < 64; ++n) {
+                u8 r[ThingSize];
+                int vx = 0, vy = 0;
+                const bool there = Thing(h, at, r, vx, vy);
+                if (!there && !Peek(h, at, r, 4))
+                    break;
+                for (int i = 0; there && i < Vehicles; ++i)
+                    if (r[0x50] == kinds[1 + i] && r[0x50] != me[0x50] && !t.vehicles[i].on)
+                        t.vehicles[i] = {true, PageX(vx), PageY(vy)};
+                at = dsmod_sdk::Le32(r);
+            }
+        }
+        travel_ = t;
+        return true;
     }
 
     struct Box { int x, y, w, h; };
@@ -693,8 +922,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
 
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
-        // 0 the logo, 1 the party, 2 a battle. The page follows its changes, so the first samples say 0 even when a game is on already
-        num("view", !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : 1);
+        // 0 the logo, 1 the party, 2 a battle, 3 the world map. The page follows its changes, so the first samples say 0 even when a game is on already
+        num("view", !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
         num("loaded", loaded_);
         num("battle", loaded_ && battle_);
         if (!loaded_)
@@ -706,6 +935,7 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
         h.publish_text(h.userdata, "place", place_.empty() ? "-" : place_.c_str());
         num("field", !battle_);
         PublishMenu(h);
+        PublishTravel(h);
         // Twice a second between the two looks of a full LIMIT
         const bool blink = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 250 % 2;
         for (int i = 0; i < 3; ++i) {
@@ -751,6 +981,26 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
         }
     }
 
+    void PublishTravel(const EdenDsmodHostApi& h) const {
+        const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
+        const Travel& t = travel_;
+        h.publish_text(h.userdata, "area", t.on && u32(t.area) < std::size(Areas) ? Areas[t.area] : "World Map");
+        num("me.spot", t.on && !t.turned);
+        num("me.moving", t.on && t.turned);
+        num("me.spot.x", t.x - 18);
+        num("me.spot.y", t.y - 18);
+        num("me.x", t.x - 30);
+        num("me.y", t.y - 30);
+        num("me.turn", t.turn);
+        for (int i = 0; i < Vehicles; ++i) {
+            char k[8];
+            const auto key = [&](const char* f) { std::snprintf(k, sizeof(k), "v%d.%s", i, f); return k; };
+            num(key("on"), t.vehicles[i].on);
+            num(key("x"), t.vehicles[i].x - 15);
+            num(key("y"), t.vehicles[i].y - 15);
+        }
+    }
+
     void PublishMenu(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
         char k[16];
@@ -785,6 +1035,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
 
     bool loaded_ = false, battle_ = false;
     Menu menu_;
+    Travel travel_;
+    int ground_ = -1; // whether wm0.map can be read, -1 not asked yet
     std::string shape_;
     int samples_ = 0;
     int missing_ = 0;
@@ -813,8 +1065,10 @@ void* Create(const EdenDsmodHostApi* h, const char*) {
     return new (std::nothrow) Reader;
 }
 void Destroy(void* p) {
-    if (p)
+    if (p) {
         static_cast<Reader*>(p)->HidePanel(false);
+        static_cast<Reader*>(p)->HideMap(false);
+    }
     delete static_cast<Reader*>(p);
 }
 void Sample(void* p, const EdenDsmodHostApi* h) {

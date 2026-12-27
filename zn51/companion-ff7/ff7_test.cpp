@@ -47,8 +47,12 @@ struct Game {
         std::memcpy(out, it->second.data() + (a - it->first), n);
         return 1;
     }
-    static int Write(void*, uint64_t a, const void* in, size_t n) {
+    static int Write(void* u, uint64_t a, const void* in, size_t n) {
         if (a == Main + 0x12E60BA && n == 1) { std::memcpy(Ptr(a), in, 1); return 1; } // the booster, given back
+        auto* g = static_cast<Game*>(u); // the star: HP, MP and LIMIT of the nine characters
+        for (uint32_t c = Save + 0x54; c < Save + 0x54 + 9 * 0x84; c += 0x84)
+            for (const auto& [o, z] : {std::pair{0x0Fu, 1u}, {0x2Cu, 2u}, {0x30u, 2u}})
+                if (n == z && a == g->Where(c + o)) { std::memcpy(g->Pc(c + o), in, n); return 1; }
         std::fprintf(stderr, "ff7_test: the companion wrote to the game\n"); std::abort();
     }
     static uint8_t* At(void*, uint64_t a, size_t n) { return a >= Main && a + n <= Main + BlockAt + 0x100000 ? Ptr(a) : nullptr; }
@@ -63,6 +67,7 @@ struct Game {
         }
         return mem[p].data() + (pc & 0xFFF);
     }
+    uint64_t Where(uint32_t pc) { Pc(pc); return pages[pc >> 12] + (pc & 0xFFF); }
     template <class T> void Set(uint32_t pc, T v) { for (size_t i = 0; i < sizeof(T); ++i) *Pc(pc + uint32_t(i)) = uint8_t(uint64_t(v) >> (8 * i)); }
     void Text(uint32_t pc, const char* s) { for (; *s; ++s) *Pc(pc++) = uint8_t(*s - 0x20); *Pc(pc) = 0xFF; }
     /// A window that says something: '\n' a line, '"' the marks of speech
@@ -318,6 +323,28 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Both(); Ticks(rt, 60); Page(rt, "world", "and the map again"); Check(MapHidden() > 0, "the small map is out again");
     g.Mode(1); Ticks(rt, 60);
     Check(free, "the game had the controller all along");
+    // The star
+    const auto word = [&](uint32_t pc) { return *g.Pc(pc) | *g.Pc(pc + 1) << 8; };
+    const auto full = [&] {
+        int n = 0;
+        for (uint32_t c = Save + 0x54; c < Save + 0x54 + 9 * 0x84; c += 0x84)
+            if (word(c + 0x38)) n += word(c + 0x2C) == word(c + 0x38) && word(c + 0x30) == word(c + 0x3A) && *g.Pc(c + 0x0F) == 0xFF ? 1 : -100;
+        return n;
+    };
+    Check(full() < 0, "someone is hurt"); *boost = 0;
+    Shot(rt, out / "32-star.png", 20);
+    Tap(rt, 1155, 110); Check(full() > 0, "outside a battle the star fills everyone"); Check(*boost == 0, "without the game's help");
+    Shot(rt, out / "33-star-on.png", 3); Ticks(rt, 40); Shot(rt, out / "34-star-after.png", 5);
+    g.Set<uint32_t>(0xE3A7D0, 0xE39A10); g.Mode(3); Ticks(rt, 60); Shot(rt, out / "35-star-world.png", 5);
+    g.Set<uint16_t>(Save + 0x54 + 0x2C, 1); Tap(rt, 1180, 60); Check(full() > 0, "on the world map too");
+    Tap(rt, 1010, 60); Ticks(rt, 60); Page(rt, "talk", "the other button is next to it"); Both(); Ticks(rt, 60);
+    g.Set<uint16_t>(Save + 0x54 + 0x2C, 1);
+    g.Mode(2); Ticks(rt, 60); Shot(rt, out / "36-star-battle.png", 5);
+    Tap(rt, 1190, 30); Check(*boost == 1, "in a battle the game's help does it"); Ticks(rt, 40); Check(*boost == 0, "for a moment");
+    Check(word(Save + 0x54 + 0x2C) == 1, "and nothing else is written there");
+    *boost = 1; Tap(rt, 1190, 30); Ticks(rt, 40); Check(*boost == 1, "help that was on stays on"); *boost = 0;
+    Tap(rt, 1190, 30); pn_rt_set_present(rt, 0); Ticks(rt, 40); Check(*boost == 0, "also when the page goes away meanwhile"); pn_rt_set_present(rt, 1);
+    g.Mode(1); Ticks(rt, 60);
 }
 
 int main(int argc, char** argv) {

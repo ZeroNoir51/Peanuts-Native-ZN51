@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes dualscreen/manifest.json: the pages. The portraits and the sword come from the player's own game (ff7_module.cpp)."""
-import json, os, struct, zlib
+import math, json, os, struct, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1240, 1080
@@ -53,6 +53,16 @@ def arrow(x, y):
         half = (y + .8 + m) * .42
         return y > -.8 - m and abs(x) < half and y < .62 + m - .38 * max(0, 1 - abs(x) / .5)
     return (255, 255, 255) if deep(-.16) else (230, 30, 40) if deep(0) else (20, 10, 30) if deep(.1) else None
+
+
+def five(fill):
+    """A star of five points in a dark border."""
+    def deep(x, y, r):
+        a = (math.degrees(math.atan2(x, -y)) + 36) % 72 - 36 # from the nearest point
+        px, py = math.hypot(x, y) * math.sin(math.radians(abs(a))), math.hypot(x, y) * math.cos(math.radians(a))
+        ix, iy = r * .45 * math.sin(math.radians(36)), r * .45 * math.cos(math.radians(36))
+        return ix * (py - r) - px * (iy - r) < 0
+    return lambda x, y: fill if deep(x, y + .04, .78) else (20, 16, 40) if deep(x, y + .04, 1.02) else None
 
 
 def spot(fill):
@@ -142,22 +152,31 @@ field, battle = dict(need_bind='field'), dict(need_bind='battle')
 party = panel(20, 20, W - 40, 180, **field) + [
     label(50, 36, 'LOCATION', 3, DIM, **field),
     label(50, 80, bind_text='place', scale=7, fit_text=True, text_min_scale=4, wrap_width=700, max_lines=1, **field),
-    label(1185, 36, 'GIL', 3, DIM, align='right', **field),
-    dict(type='value', rect=[1185, 80, 0, 0], bind='gil', group=True, text_scale=7, color=TEXT, align='right', **field),
+    label(1085, 36, 'GIL', 3, DIM, align='right', **field),
+    dict(type='value', rect=[1085, 80, 0, 0], bind='gil', group=True, text_scale=7, color=TEXT, align='right', **field),
     label(50, 156, 'TIME', 3, DIM, **field),
     label(140, 156, bind_text='time', scale=3, **field),
 ] + [w for i in range(3) for w in calm(i)]
 fighting = [
-    label(1040, 14, 'GIL', 4, DIM, align='right', **battle),
-    dict(type='value', rect=[1215, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
+    label(970, 14, 'GIL', 4, DIM, align='right', **battle),
+    dict(type='value', rect=[1145, 14, 0, 0], bind='gil', group=True, text_scale=4, color=TEXT, align='right', **battle),
 ] + [w for i in range(3) for w in fight(i)] + menus()
+def star(x, y, size, touch, gate):
+    """Fills HP, MP and LIMIT. The place to touch is larger than the star."""
+    both = lambda need: {'need_bind': gate + need}
+    return [dict(type='rect', rect=touch, bg='#00000000', color='#00000000', on_tap='fill', need_bind=gate),
+            dict(type='image', rect=[x, y, size, size], src='file:star.png', color='#FFFFFF', **both('.star')),
+            dict(type='image', rect=[x, y, size, size], src='file:star-on.png', color='#FFFFFF', **both('.filling'))]
+
+
 def talk_button(x, y, w, h):
     """Opens what was said, as R3 + down does (the module reads the buttons, the game keeps them)"""
     return [dict(type='rect', id='talk', rect=[x, y, w, h], bg='#FF24349A', color=EDGE, frame=3, on_tap='log'),
             label(x + w // 2, y + h // 2 - 10, 'DIALOGUE', 4, align='center')]
 
 
-party += [dict(w, **field) for w in talk_button(470, 130, 300, 58)]
+party += [dict(w, **field) for w in talk_button(470, 130, 300, 58)] + star(1112, 66, 84, [1095, 20, 125, 180], 'field')
+fighting += star(1168, 0, 46, [1100, 0, 140, 110], 'battle')
 # What was said: blocks of twenty lines (LogBlock), one of them up
 LINE, BLOCK, BLOCKS = 46, 20, 30
 TOP = 136
@@ -173,13 +192,15 @@ talk_scroll = dict(id='lines', rect=[20, TOP, W - 40, LINE * BLOCK], count_bind=
                    bar=EDGE, bar_track='#FF141E5A', bar_w=10)
 # The world map, as large as the page is wide: the places are the module's MapX, MapY, MapW, MapH; the picture is drawn there from the player's own game
 world = [
-    label(W // 2, 14, bind_text='area', scale=12, align='center', fit_text=True, text_min_scale=6, wrap_width=700, max_lines=1),
+    label(W // 2, 14, bind_text='area', scale=12, align='center', fit_text=True, text_min_scale=6, wrap_width=520, max_lines=1),
     dict(type='image', color='#FFFFFF', rect=[0, 116, 1240, 964], src='module:world'),
 ] + [dict(type='image', color='#FFFFFF', rect=[0, 0, 30, 30], src='file:vehicle.png', x_bind=f'v{i}.x', y_bind=f'v{i}.y', need_bind=f'v{i}.on') for i in range(5)] + [
     dict(type='image', color='#FFFFFF', rect=[0, 0, 36, 36], src='file:here.png', x_bind='me.spot.x', y_bind='me.spot.y', need_bind='me.spot'),
     dict(type='image', color='#FFFFFF', rect=[0, 0, 60, 60], src='file:arrow.png', x_bind='me.x', y_bind='me.y', rotate_bind='me.turn', need_bind='me.moving'),
-] + talk_button(990, 24, 230, 64)
+] + talk_button(900, 24, 220, 64) + star(1140, 16, 80, [1125, 0, 115, 114], 'field')
 marker('arrow.png', 152, arrow)
+marker('star.png', 96, five((255, 208, 48)))
+marker('star-on.png', 96, five((255, 255, 255)))
 marker('here.png', 88, spot((255, 60, 60)))
 marker('vehicle.png', 60, spot((90, 240, 255)))
 gradient('hp.png', (0, 128, 255), (200, 200, 200))
@@ -197,7 +218,7 @@ manifest = {
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
     'nav': False,
-    'actions': {'log': {'kind': 'module', 'action': 'log'}},
+    'actions': {'log': {'kind': 'module', 'action': 'log'}, 'fill': {'kind': 'module', 'action': 'fill'}},
     'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
               {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world},
               {'id': 'talk', 'title': 'talk', 'widgets': talk, 'scrolls': [talk_scroll]}],

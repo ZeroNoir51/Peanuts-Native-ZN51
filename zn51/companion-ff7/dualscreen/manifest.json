@@ -22,6 +22,10 @@
   "log": {
    "kind": "module",
    "action": "log"
+  },
+  "fill": {
+   "kind": "module",
+   "action": "fill"
   }
  },
  "pages": [
@@ -133,7 +137,7 @@
     {
      "type": "label",
      "rect": [
-      1185,
+      1085,
       36,
       0,
       0
@@ -147,7 +151,7 @@
     {
      "type": "value",
      "rect": [
-      1185,
+      1085,
       80,
       0,
       0
@@ -894,6 +898,43 @@
      "align": "center",
      "text": "DIALOGUE",
      "need_bind": "field"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      1095,
+      20,
+      125,
+      180
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "fill",
+     "need_bind": "field"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1112,
+      66,
+      84,
+      84
+     ],
+     "src": "file:star.png",
+     "color": "#FFFFFF",
+     "need_bind": "field.star"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1112,
+      66,
+      84,
+      84
+     ],
+     "src": "file:star-on.png",
+     "color": "#FFFFFF",
+     "need_bind": "field.filling"
     }
    ]
   },
@@ -904,7 +945,7 @@
     {
      "type": "label",
      "rect": [
-      1040,
+      970,
       14,
       0,
       0
@@ -918,7 +959,7 @@
     {
      "type": "value",
      "rect": [
-      1215,
+      1145,
       14,
       0,
       0
@@ -6274,6 +6315,43 @@
      ],
      "x_bind": "hand.x",
      "y_bind": "hand.y"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      1100,
+      0,
+      140,
+      110
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "fill",
+     "need_bind": "battle"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1168,
+      0,
+      46,
+      46
+     ],
+     "src": "file:star.png",
+     "color": "#FFFFFF",
+     "need_bind": "battle.star"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1168,
+      0,
+      46,
+      46
+     ],
+     "src": "file:star-on.png",
+     "color": "#FFFFFF",
+     "need_bind": "battle.filling"
     }
    ]
   },
@@ -6295,7 +6373,7 @@
      "align": "center",
      "fit_text": true,
      "text_min_scale": 6,
-     "wrap_width": 700,
+     "wrap_width": 520,
      "max_lines": 1
     },
     {
@@ -6412,9 +6490,9 @@
      "type": "rect",
      "id": "talk",
      "rect": [
-      990,
+      900,
       24,
-      230,
+      220,
       64
      ],
      "bg": "#FF24349A",
@@ -6425,7 +6503,7 @@
     {
      "type": "label",
      "rect": [
-      1105,
+      1010,
       46,
       0,
       0
@@ -6434,6 +6512,43 @@
      "color": "#FFFFFFFF",
      "align": "center",
      "text": "DIALOGUE"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      1125,
+      0,
+      115,
+      114
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "fill",
+     "need_bind": "field"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1140,
+      16,
+      80,
+      80
+     ],
+     "src": "file:star.png",
+     "color": "#FFFFFF",
+     "need_bind": "field.star"
+    },
+    {
+     "type": "image",
+     "rect": [
+      1140,
+      16,
+      80,
+      80
+     ],
+     "src": "file:star-on.png",
+     "color": "#FFFFFF",
+     "need_bind": "field.filling"
     }
    ]
   },

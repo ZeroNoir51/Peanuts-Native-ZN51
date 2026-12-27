@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FINAL FANTASY VII (0100A5B00BDC6000, update 1.0.3): the companion's reader. It only reads the game's data. While its page is
 // up in a battle or on the world map it asks the game to leave out its panel and to write its menus down instead of drawing them, through the package's load
-// plan (guest/panel.c). One byte of the game is written, by RestoreBooster; nothing else is.
+// plan (guest/panel.c). It writes to the game in two places only: RestoreBooster (a byte) and Fill (the star).
 //
 // The Switch game is the PC game recompiled, and it still names its data by the PC's 32-bit addresses. main turns one into a
 // real pointer with a table of 4 KiB pages (its function at main+0x10FC3A0): host = table[pc >> 12] + (pc & 0xFFF), the table
@@ -71,6 +71,7 @@ constexpr std::size_t TalkText = 256;
 constexpr int LogBlock = 20, LogBlocks = 30;     // gen_manifest.py: lines the page shows, how many times that it keeps
 constexpr std::size_t LogWidth = 58, LogMost = 250;        // letters of a line, pages kept
 constexpr u64 Controllers = 0x1BEADB0, ControllerKind = 0x12CBA60; // in main: the way to the controller's state, and its class
+constexpr int FillTicks = 30; // half a second
 constexpr u64 ButtonR3 = 1 << 5, ButtonDown = 1 << 15;
 constexpr u64 Booster = 0x12E60BA; // in main: 1 while the Switch game's own help (R3) keeps HP, MP and LIMIT full
 
@@ -115,6 +116,14 @@ bool Peek(const EdenDsmodHostApi& h, u32 pc, void* out, std::size_t size) {
         size -= n;
     }
     return true;
+}
+
+/// Within a page, as every place it is for
+bool Poke(const EdenDsmodHostApi& h, u32 pc, const void* in, std::size_t size) {
+    u64 page = 0;
+    return (pc & 0xFFF) + size <= 0x1000 &&
+           dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, h.main_base + PageTable + u64(pc >> 12) * 8, &page, 8) && page &&
+           h.write_memory(h.userdata, page + (pc & 0xFFF), in, size);
 }
 
 // The game's letters are ASCII - 0x20 up to 0x5F; above that Mac Roman + 0x20's accents, of which these are Latin-1's (0 = none).
@@ -559,12 +568,47 @@ public:
     bool Act(std::string_view what) {
         if (what == "log")
             open_ ? CloseLog() : OpenLog();
+        else if (what == "fill")
+            fill_ = loaded_;
         else
             return false;
         return true;
     }
     /// Keeps what is said, also while no page is up
+    /// The star: HP, MP and LIMIT full, as the Switch game's own help does it. In a battle the game does it itself, each frame its help is
+    /// on, so that is on for a moment. Elsewhere the characters get what the game gives them on the way into a battle (main+0x10d3270).
+    void Fill(const EdenDsmodHostApi& h) {
+        u8 on = 0;
+        if (fill_ && h.write_memory) {
+            if (!battle_) {
+                for (u32 at = Chars; at < Chars + 9 * CharSize; at += CharSize) {
+                    u8 r[CharSize];
+                    if (!Peek(h, at, r, sizeof(r)))
+                        continue;
+                    const int hp = dsmod_sdk::Le16(r + 0x38), mp = dsmod_sdk::Le16(r + 0x3A);
+                    if (hp < 1 || hp > 9999 || mp > 999)
+                        continue; // nobody yet
+                    Poke(h, at + 0x2C, r + 0x38, 2);
+                    Poke(h, at + 0x30, r + 0x3A, 2);
+                    static constexpr u8 Full = 0xFF;
+                    Poke(h, at + 0x0F, &Full, 1);
+                }
+                shine_ = FillTicks;
+            } else if (ReadBooster(h, on) && !on) {
+                on = 1;
+                lent_ = h.write_memory(h.userdata, h.main_base + Booster, &on, 1);
+                shine_ = FillTicks;
+            }
+        }
+        fill_ = false;
+        if (shine_ > 0 && !--shine_ && lent_) {
+            on = 0;
+            h.write_memory(h.userdata, h.main_base + Booster, &on, 1);
+            lent_ = false;
+        }
+    }
     void Listen(const EdenDsmodHostApi& h) {
+        Fill(h);
         u16 mode = 0;
         if (!Peek(h, Mode, &mode, 2) || (mode != ModeField && mode != ModeWorld)) {
             for (auto& w : talk_)
@@ -1154,6 +1198,10 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
         h.publish_text(h.userdata, "time", time);
         h.publish_text(h.userdata, "place", place_.empty() ? "-" : place_.c_str());
         num("field", !battle_);
+        num("field.star", !battle_ && !shine_);
+        num("field.filling", !battle_ && shine_);
+        num("battle.star", battle_ && !shine_);
+        num("battle.filling", battle_ && shine_);
         PublishMenu(h);
         PublishTravel(h);
         // Twice a second between the two looks of a full LIMIT
@@ -1257,7 +1305,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     std::vector<Entry> log_;
     std::vector<std::string> lines_; // of the page that is open
     u32 said_ = 0;
-    bool open_ = false, both_ = true;
+    bool open_ = false, both_ = true, fill_ = false, lent_ = false;
+    int shine_ = 0;
     int boost_ticks_ = 0;
     u8 boost_was_ = 0;
     bool loaded_ = false, battle_ = false;

@@ -55,11 +55,14 @@ public final class CloudSyncJvmTest {
 
     /** A device: its save folder, its backups, its work folder */
     static final class Device implements CloudSync.Local {
+        final CloudSync.LiveLog log;
+        @Override public CloudSync.LiveLog live() { return log; }
         final CloudSaveStore.Files f;
         final File work;
         Device(File root) {
             f = new CloudSaveStore.Files(new File(root, "save/0100A5B00BDC6000"), new File(root, "backups"));
             work = new File(root, "work");
+            log = new CloudSync.LiveLog(new File(root, "log/live"));
             check(f.save.mkdirs(), "save folder made");
         }
         void put(String name, String text) throws IOException {
@@ -139,8 +142,108 @@ public final class CloudSyncJvmTest {
         }
     }
 
+    /** A save made while the game runs: the finished backup of it goes up, as CloudLive does */
+    static CloudSync.State live(CloudSync.Remote r, String id, Device d, String last, String name) throws IOException {
+        File at = new File(d.work, "guard-" + System.nanoTime()), zip = new File(d.work, "live.zip");
+        d.work.mkdirs();
+        File copy = d.f.backupForTest(at);
+        String hash = CloudSaveStore.packBackup(copy, zip);
+        check(hash.equals(d.hash()), "the backup's hash is the save's");
+        return CloudSync.live(r, id, hash, zip, last, d.log, name, "x");
+    }
+
+    static java.util.Set<String> zips(CloudSync.Remote r, String id) throws IOException {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (String n : r.list("saves/" + id)) if (n.endsWith(".zip")) out.add(n);
+        return out;
+    }
+
+    static String history(CloudSync.Remote r, String id) throws IOException { return new String(r.read("saves/" + id + "/" + CloudSync.HISTORY), StandardCharsets.UTF_8); }
+
+    /** Saves sent while playing: the cloud's newest each time, and no kept zip gives way to them */
+    static void livePlay(CloudSync.Remote r, File root) throws Exception {
+        String id = "0100A5B00BDC6001";
+        Device odin = new Device(new File(root, "l-odin")), thor = new Device(new File(root, "l-thor"));
+        File wo = new File(root, "l-odin/up"), wt = new File(root, "l-thor/up");
+        // a full history: KEEP kept saves
+        String last = null;
+        for (int i = 0; i < CloudSync.KEEP; i++) { odin.put("s", "kept" + i); last = CloudSync.upload(r, id, odin, last, "Odin", "x", wo).hash; }
+        java.util.Set<String> kept = zips(r, id);
+        String hist = history(r, id);
+        check(kept.size() == CloudSync.KEEP, "the kept saves: " + kept.size());
+
+        // 15 saves while playing: one zip more, the newest; the kept ones and the history untouched
+        CloudSync.State l = null;
+        for (int i = 0; i < 15; i++) {
+            odin.put("s", "live" + i);
+            l = live(r, id, odin, last, "Odin");
+            java.util.Set<String> z = zips(r, id);
+            check(z.containsAll(kept) && z.size() == kept.size() + 1 && z.contains(l.zip), "live " + i + ": the kept saves all stay, one live zip: " + z.size());
+        }
+        check(CloudSync.cloud(r, id).live && CloudSync.cloud(r, id).hash.equals(odin.hash()) && history(r, id).equals(hist), "the live save is the cloud's current, with no line in the history");
+        check(live(r, id, odin, last, "Odin") == null, "the same save again: nothing sent");
+        List<CloudSync.Version> vs = CloudSync.versions(r, id);
+        check(vs.size() == CloudSync.KEEP + 1 && vs.get(0).live && vs.get(0).device.equals("Odin") && !vs.get(1).live, "Older saves shows it first, as sent while playing");
+
+        // the game closes with that save: it becomes a kept one, its zip not sent again
+        CloudSync.Plan p = CloudSync.plan(r, id, odin, last);
+        check(p.action == CloudSync.Action.UPLOAD, "closed: the live save is settled");
+        CloudSync.State s = CloudSync.upload(r, id, odin, p.cloud.hash, "Odin", "x", wo);
+        check(s.zip.equals(l.zip) && !CloudSync.cloud(r, id).live && history(r, id).contains(l.zip), "the same zip, now a kept save");
+        check(CloudSync.liveZips(r, "saves/" + id).isEmpty() && zips(r, id).contains(l.zip), "no longer named live, still there");
+        last = s.hash; odin.log.clear();
+        check(CloudSync.plan(r, id, odin, last).action == CloudSync.Action.NOTHING, "then nothing to do");
+
+        // the game closes with a newer save than the last live one: a regular upload, the live zip gone
+        odin.put("s", "a"); l = live(r, id, odin, last, "Odin");
+        odin.put("s", "b");
+        p = CloudSync.plan(r, id, odin, last);
+        check(p.action == CloudSync.Action.UPLOAD, "this device's own live save is no conflict");
+        s = CloudSync.upload(r, id, odin, p.cloud.hash, "Odin", "x", wo);
+        check(!zips(r, id).contains(l.zip) && !history(r, id).contains(l.zip) && zips(r, id).contains(s.zip), "the live zip goes, the closing save is kept");
+        last = s.hash; odin.log.clear();
+
+        // gone back to the save of before (the Save timeline) after a live one: that one is the device's newest
+        odin.put("s", "c"); live(r, id, odin, last, "Odin");
+        odin.put("s", "b");
+        check(odin.hash().equals(last) && CloudSync.plan(r, id, odin, last).action == CloudSync.Action.UPLOAD, "back to the earlier save: it goes up");
+
+        // the game left open here, played on from the live save on the Thor: no question, and the Odin's live save is kept when the Thor's closes over it
+        odin.put("s", "d"); l = live(r, id, odin, last, "Odin");
+        p = CloudSync.plan(r, id, thor, null);
+        check(p.action == CloudSync.Action.DOWNLOAD, "the Thor gets the live save");
+        CloudSync.download(r, id, p.cloud, thor, wt);
+        check(thor.text("s").equals("d") && CloudSync.plan(r, id, thor, p.cloud.hash).action == CloudSync.Action.NOTHING, "the live save on the Thor");
+        thor.put("s", "e");
+        CloudSync.State t = CloudSync.upload(r, id, thor, p.cloud.hash, "Thor", "x", wt);
+        check(zips(r, id).contains(l.zip) && history(r, id).contains(l.zip), "another device's live save stays in the history");
+        check(CloudSync.plan(r, id, odin, last).action == CloudSync.Action.DOWNLOAD, "the Odin, unchanged since its live save, downloads the Thor's");
+        odin.put("s", "f");
+        check(CloudSync.plan(r, id, odin, last).action == CloudSync.Action.CONFLICT, "played on here too: asked");
+        final String ol = last;
+        java.util.Set<String> before = zips(r, id);
+        fails("a live save over another device's", io(() -> live(r, id, odin, ol, "Odin")));
+        check(CloudSync.cloud(r, id).hash.equals(t.hash) && zips(r, id).equals(before), "nothing changed on the server");
+
+        // stopped between the zip and the state: the leftover never counts as a kept save, and goes with the next one
+        odin.log.clear();
+        CloudSync.download(r, id, CloudSync.cloud(r, id), odin, wo);
+        last = t.hash;
+        String stray = CloudSync.stamp(System.currentTimeMillis() + 5000) + "-abcdefabcdef.zip";
+        r.write("saves/" + id + "/" + CloudSync.LIVE, (CloudSync.LIVE_HEAD + "\n" + stray + "\n").getBytes(StandardCharsets.UTF_8));
+        r.write("saves/" + id + "/" + stray, "half".getBytes(StandardCharsets.UTF_8));
+        for (CloudSync.Version v : CloudSync.versions(r, id)) check(!v.zip.equals(stray), "a leftover is not listed");
+        odin.put("s", "g"); live(r, id, odin, last, "Odin");
+        check(!zips(r, id).contains(stray), "the leftover goes");
+        // killed after the state, before the note that it was sent: still known as this device's
+        CloudSync.LiveLog cut = new CloudSync.LiveLog(new File(root, "cut/live"));
+        cut.trying(odin.hash());
+        check(cut.made(odin.hash()) && cut.last("x", odin.hash()).equals(odin.hash()) && "x".equals(cut.last("x", "y")), "a save tried and not confirmed");
+    }
+
     static void roundTrip(CloudSync.Remote r, File root) throws Exception {
         playTime(r);
+        livePlay(r, root);
         String id = "0100A5B00BDC6000";
         Device odin = new Device(new File(root, "odin")), pc = new Device(new File(root, "pc"));
         File wo = new File(root, "odin/up"), wp = new File(root, "pc/up");

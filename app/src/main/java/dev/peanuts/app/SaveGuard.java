@@ -132,6 +132,7 @@ final class SaveGuard {
             } else {
                 Native.note("[RED] [peanuts] save guard: " + err);
             }
+            if (b != null) dev.peanuts.cloud.CloudLive.saved(a, id, save, b.dir, () -> act, () -> { if (changed != null) changed.run(); });   // zn51: to the cloud at once, as its newest only
             boolean done = b != null;
             String note = why;
             UI.post(() -> {

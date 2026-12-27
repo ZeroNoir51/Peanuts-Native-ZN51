@@ -39,6 +39,8 @@ public final class PeanutsTab extends LinearLayout {
         void guardListen(Runnable r);
         /** Why the last backup did not finish, null when it did */
         String guardNote();
+        /** zn51: whether the last save reached the cloud, null when none was sent */
+        String guardCloud();
         /** The menu's other tab of this name */
         void go(String tab);
         /** A picture of the game alone into Pictures/Peanuts; done(whether it was saved) on the UI thread */
@@ -523,7 +525,9 @@ public final class PeanutsTab extends LinearLayout {
 
     private static String goalText(int minutes) { return minutes <= 0 ? "No goal" : GameStats.duration(minutes); }
 
-    private static String guardText(Host h) {
+    private static String guardText(Host h) { return guardLine(h) + (h.guardCloud() == null ? "" : " " + h.guardCloud()); }
+
+    private static String guardLine(Host h) {
         String why = h.guardNote();
         if (h.guardOn() && why != null) return "The last save was not kept: " + why;
         if (!h.guardOn()) return "Off. When it is on, the newest 10 stay, and those you keep for good.";

@@ -136,6 +136,17 @@ class CloudHooks(unittest.TestCase):
         self.assertEqual(page.count('dev.peanuts.cloud.CloudSaves.played('), 2)
         self.assertIn('CloudSaves.summary(a)', (J / 'dev/peanuts/cloud/CloudSettings.java').read_text())
 
+    def test_live(self):
+        app = J / 'dev/peanuts/app'
+        guard, menu = (app / 'SaveGuard.java').read_text(), (app / 'InGamePanel.java').read_text()
+        self.assertIn('if (b != null) dev.peanuts.cloud.CloudLive.saved(a, id, save, b.dir,', guard, 'the finished copy goes up, never the save itself')
+        self.assertIn('if (done != null) dev.peanuts.cloud.CloudLive.saved(', menu)
+        live = (J / 'dev/peanuts/cloud/CloudLive.java').read_text()
+        self.assertIn('arrived(good);', live)
+        self.assertIn('if (ok) { v.color = GREEN;', live, 'the arrow turns green only once the server has the save')
+        for w in ('CloudPrefs.synced(', 'CloudPrefs.error(', 'CloudPrefs.conflict(', 'CloudPrefs.cloud(', 'CloudPrefs.pending(', 'CloudPrefs.refused(', 'CloudSaves.open('):
+            self.assertNotIn(w, live, "the game's process never writes the app's preferences")
+
     def test_no_secret_kept(self):
         prefs = (J / 'dev/peanuts/cloud/CloudPrefs.java').read_text()
         self.assertIn('putString("password_sealed", CloudSecret.seal(plain))', prefs)

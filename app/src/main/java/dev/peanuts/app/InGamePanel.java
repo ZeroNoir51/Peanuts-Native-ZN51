@@ -569,6 +569,7 @@ public final class InGamePanel {
             String why = err;
             if (why != null) Native.note("[RED] [peanuts] in-game save backup: " + why);
             else Native.note("save backed up from the game menu: " + done.files + " files, " + done.bytes + " bytes");
+            if (done != null) dev.peanuts.cloud.CloudLive.saved(a, String.valueOf(a.getIntent().getStringExtra("title_id")), save, done.dir, () -> a, null);   // zn51: to the cloud at once, as its newest only
             UI.post(() -> {
                 backingUp = false;
                 if (done != null) { backupRow.value("Just now", false); return; }

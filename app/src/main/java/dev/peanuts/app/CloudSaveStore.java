@@ -33,9 +33,7 @@ public final class CloudSaveStore {
             if (!SaveStore.hasFiles(save) && !SaveStore.hasFiles(SaveStore.device(save))) return null;
             SaveStore.Manifest m = SaveStore.scanParts(SaveStore.parts(save));
             if (m.files == 0) return null;
-            MessageDigest h = sha();
-            for (Map.Entry<String, String> e : m.entries.entrySet()) h.update((e.getValue() + '\t' + e.getKey() + '\n').getBytes(StandardCharsets.UTF_8));
-            return hex(h.digest());
+            return hashOf(m);
         }
 
         /** The newest file time in the save, 0 when it has none: what the conflict question shows for this device */
@@ -47,6 +45,9 @@ public final class CloudSaveStore {
 
         /** A game (or a backup or restore of its save) holds the save's lock */
         public boolean inUse() { return SaveStore.inUse(save); }
+
+        /** The Save timeline's copy of a running game's save, for CloudSyncJvmTest */
+        public File backupForTest(File to) throws IOException { return SaveStore.backupRunning(save, to, "t-guard").dir; }
 
         /** A verified backup of the save made in work/, written as one .zip to zip, then work/ emptied */
         public void pack(File work, File zip) throws IOException {
@@ -75,6 +76,24 @@ public final class CloudSaveStore {
                 SaveStore.deleteTree(work);
             }
         }
+    }
+
+    private static String hashOf(SaveStore.Manifest m) {
+        MessageDigest h = sha();
+        for (Map.Entry<String, String> e : m.entries.entrySet()) h.update((e.getValue() + '\t' + e.getKey() + '\n').getBytes(StandardCharsets.UTF_8));
+        return hex(h.digest());
+    }
+
+    /** A finished backup (SaveStore.backupRunning's, made while the game ran) as one checked .zip; returns the hash Files.hash gave the save it copied. The backup is only read */
+    public static String packBackup(File backup, File zip) throws IOException {
+        SaveStore.Manifest m = SaveStore.readManifest(new File(backup.getParentFile(), backup.getName() + SaveStore.MANIFEST));
+        if (m.files == 0) throw new IOException("the copy of the save is empty");
+        try (OutputStream o = new FileOutputStream(zip)) { SaveZip.write(backup, o); }
+        try (InputStream in = new FileInputStream(zip)) {
+            String why = SaveZip.check(in, backup);
+            if (why != null) throw new IOException("the cloud save zip did not check: " + why);
+        }
+        return hashOf(m);
     }
 
     private static long newest(File f) {

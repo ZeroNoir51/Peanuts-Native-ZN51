@@ -71,9 +71,17 @@ public final class CloudPrefs {
     public static String lastWay(Context c, String id) { return of(c).getString(k(id, "last_way"), ""); }
 
     static void synced(Context c, String id, String hash, String way) {
+        live(c, id).clear();   // before last: a stop in between asks at worst
         of(c).edit().putString(k(id, "last"), hash).putLong(k(id, "last_time"), System.currentTimeMillis()).putString(k(id, "last_way"), way)
                 .remove(k(id, "error")).remove(k(id, "conflict")).apply();
     }
+
+    /** The live saves this device sent (CloudLive in the game's process writes it, the app's process reads it): a file, not a preference */
+    static CloudSync.LiveLog live(Context c, String id) { return new CloudSync.LiveLog(new java.io.File(c.getFilesDir(), "zn51-cloud/live-" + id.toUpperCase(Locale.ROOT))); }
+
+    /** The game's process: the preferences as the app's process last wrote them. It never writes them itself (each process writes the whole file) */
+    @SuppressWarnings("deprecation")
+    static void reload(Context c) { c.getApplicationContext().getSharedPreferences("zn51_cloud", Context.MODE_MULTI_PROCESS); }
 
     /** What the server said last of the game's cloud save (state.tsv): which device uploaded it and when; "" and 0 when it was not read yet */
     public static String cloudDevice(Context c, String id) { return of(c).getString(k(id, "cloud_device"), ""); }

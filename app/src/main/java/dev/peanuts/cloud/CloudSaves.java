@@ -111,7 +111,7 @@ public final class CloudSaves {
             CloudSaveStore.Files f = CloudSaveFind.of(app, id);
             try (SftpRemote r = open(app)) {
                 if (f == null) throw new IOException("this game has no card in the library");
-                Local l = new Local(f, app);
+                Local l = new Local(f, app, id);
                 plan = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
                 CloudPrefs.cloud(app, id, plan.cloud);
                 switch (plan.action) {
@@ -188,7 +188,7 @@ public final class CloudSaves {
             try (SftpRemote r = open(app)) {
                 CloudSaveStore.Files f = CloudSaveFind.of(app, id);
                 if (f == null) throw new IOException("this game has no card in the library");
-                Local l = new Local(f, app);
+                Local l = new Local(f, app, id);
                 if (keepHere) {
                     CloudSync.State up = CloudSync.upload(r, id, l, p.cloud.hash, device(app), version(), work(app, id));
                     CloudPrefs.synced(app, id, up.hash, "up");
@@ -243,7 +243,8 @@ public final class CloudSaves {
     private static void upload(Context app, String id, CloudSaveStore.Files f) {
         try {
             String h = f.hash(), last = CloudPrefs.last(app, id);
-            if (h == null || h.equals(last)) {   // played without saving: only the play time is new
+            CloudSync.LiveLog log = CloudPrefs.live(app, id);
+            if (h == null || h.equals(last) && !log.any()) {   // played without saving: only the play time is new
                 CloudPrefs.pending(app, id, false); CloudPrefs.error(app, id, null);
                 try (SftpRemote r = open(app)) { playTime(r, app, id); }
                 catch (IOException | RuntimeException e) { android.util.Log.w("peanuts", "cloud play time of " + id + ": " + short_(e)); }   // the next check brings it
@@ -253,15 +254,16 @@ public final class CloudSaves {
                 playTime(r, app, id);
                 CloudSync.State c = CloudSync.cloud(r, id);
                 CloudPrefs.cloud(app, id, c);
-                if (c != null && c.hash.equals(h)) CloudPrefs.synced(app, id, h, "same");
-                else if (c == null || c.hash.equals(last)) {
-                    CloudSync.State up = CloudSync.upload(r, id, new Local(f, app), c == null ? null : c.hash, device(app), version(), work(app, id));
+                CloudSync.Action what = CloudSync.decide(h, c, last, log);   // the saves sent while it ran (CloudLive) are this device's own
+                if (what == CloudSync.Action.NOTHING) CloudPrefs.synced(app, id, h, "same");
+                else if (what == CloudSync.Action.UPLOAD || what == CloudSync.Action.FIRST_UPLOAD) {
+                    CloudSync.State up = CloudSync.upload(r, id, new Local(f, app, id), c == null ? null : c.hash, device(app), version(), work(app, id));
                     CloudPrefs.synced(app, id, up.hash, "up");
                     CloudPrefs.cloud(app, id, up);
-                } else {
+                } else if (what == CloudSync.Action.CONFLICT) {
                     CloudPrefs.conflict(app, id, true);   // another device uploaded since: asked at the next start, or with Sync now
                     return;
-                }
+                }   // DOWNLOAD: another device played on from the save this one sent while playing: it comes down when the game's page opens or at Play
                 CloudPrefs.pending(app, id, false);
             }
         } catch (IOException | RuntimeException e) {
@@ -341,7 +343,7 @@ public final class CloudSaves {
         busy.put(id, "Checking");
         changed(id);
         try (SftpRemote r = open(app)) {
-            Local l = new Local(f, app);
+            Local l = new Local(f, app, id);
             CloudSync.Plan p = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
             CloudPrefs.cloud(app, id, p.cloud);
             switch (p.action) {
@@ -441,7 +443,7 @@ public final class CloudSaves {
         if (CloudPrefs.pending(a, id)) s.append("Played since: uploads once the game has closed.\n");
         String on = lastOn(a, id);
         if (on != null) s.append(on).append('\n');
-        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. Its total play time goes along: every device gets the greatest. ").append(CloudSync.KEPT);
+        s.append("\nThe save is checked before each start of the game from this app and uploaded after it closes. With the Save timeline on (the quick menu's Peanuts tab), each save the game makes also goes up while you play, as the cloud's newest only: it takes no kept save's place. The total play time goes along: every device gets the greatest. ").append(CloudSync.KEPT);
         new Sheet(a).setTitle("Cloud save: " + CloudSaveFind.name(a, id)).setMessage(s)
                 .setPositiveButton("Sync now", (d, w) -> syncNow(a, id))
                 .setNeutralButton("Older saves", (d, w) -> versions(a, id))
@@ -470,7 +472,7 @@ public final class CloudSaves {
                 for (int i = 0; i < rows.length; i++) {
                     CloudSync.Version v = list.get(i);
                     StringBuilder s = new StringBuilder(when(v.time)).append(", ").append(v.device.isEmpty() ? "unknown device" : v.device);
-                    if (now != null && v.zip.equals(now.zip)) s.append(", the cloud's now");
+                    if (now != null && v.zip.equals(now.zip)) s.append(v.live ? ", the cloud's now, sent while playing" : ", the cloud's now");
                     else if (!v.hash.isEmpty() && v.hash.equals(here)) s.append(", this device's");
                     if (v.bytes > 0) s.append(", ").append(Math.max(1, v.bytes / 1024)).append(" KB");
                     rows[i] = s;
@@ -505,7 +507,7 @@ public final class CloudSaves {
         WORK.execute(() -> {
             String err = null;
             try (SftpRemote r = open(app)) {
-                CloudSync.State up = CloudSync.restoreVersion(r, id, v, new Local(f, app), now == null ? null : now.hash, device(app), version(), work(app, id));
+                CloudSync.State up = CloudSync.restoreVersion(r, id, v, new Local(f, app, id), now == null ? null : now.hash, device(app), version(), work(app, id));
                 CloudPrefs.synced(app, id, up.hash, "down");
                 CloudPrefs.cloud(app, id, up);
                 CloudPrefs.pending(app, id, false);
@@ -578,7 +580,7 @@ public final class CloudSaves {
                     busy.put(id, "Checking");
                     changed(id);
                     try {
-                        Local l = new Local(f, app);
+                        Local l = new Local(f, app, id);
                         CloudSync.Plan p = CloudSync.plan(r, id, l, CloudPrefs.last(app, id));
                         CloudPrefs.cloud(app, id, p.cloud);
                         switch (p.action) {
@@ -622,7 +624,7 @@ public final class CloudSaves {
         catch (SftpRemote.Refused e) { CloudPrefs.refused(c, true); throw e; }
     }
 
-    private static SftpRemote connect(Context c) throws IOException {
+    static SftpRemote connect(Context c) throws IOException {
         if (CloudPrefs.usesKey(c)) return SftpRemote.open(CloudPrefs.host(c), CloudPrefs.port(c), CloudPrefs.user(c), CloudKey.identity(c), null, CloudPrefs.hostKey(c), CloudPrefs.folder(c));
         String pw = CloudPrefs.password(c);
         if (pw == null) throw new IOException("no password is saved: type it in Settings › Cloud saves");
@@ -660,7 +662,9 @@ public final class CloudSaves {
     static final class Local implements CloudSync.Local {
         final CloudSaveStore.Files f;
         final File work;
-        Local(CloudSaveStore.Files f, Context c) { this.f = f; this.work = new File(c.getCacheDir(), "cloud-work"); }
+        final CloudSync.LiveLog live;
+        Local(CloudSaveStore.Files f, Context c, String id) { this.f = f; this.work = new File(c.getCacheDir(), "cloud-work"); live = CloudPrefs.live(c, id); }
+        @Override public CloudSync.LiveLog live() { return live; }
         @Override public String hash() throws IOException { return f.hash(); }
         @Override public long time() { return f.time(); }
         @Override public void pack(File zip) throws IOException { f.pack(new File(work, "pack"), zip); }

@@ -74,6 +74,7 @@ final class InGamePeanuts {
             @Override public long guardLast() { return SaveGuard.lastAt(); }
             @Override public void guardListen(Runnable r) { SaveGuard.listen(r); }
             @Override public String guardNote() { return SaveGuard.problem(); }
+            @Override public String guardCloud() { return dev.peanuts.cloud.CloudLive.note(); }   // zn51
             @Override public PeanutsTab.LastTime lastTime() { return id.equals(leftId) ? left : null; }
             @Override public String note() { return prefs(a).getString("note_" + id, ""); }
             @Override public void note(String s) { if (s.isEmpty()) prefs(a).edit().remove("note_" + id).apply(); else prefs(a).edit().putString("note_" + id, s).apply(); }

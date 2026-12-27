@@ -572,6 +572,7 @@ public:
         u8 r[TalkWindows * TalkSize];
         if (!Peek(h, Talks, r, sizeof(r)))
             return;
+        bool heard = false;
         for (int i = 0; i < TalkWindows; ++i) {
             const u8* w = r + i * TalkSize;
             const u32 at = dsmod_sdk::Le32(w);
@@ -593,6 +594,7 @@ public:
                     log_.erase(log_.begin());
             }
             t.text = std::move(now);
+            heard = true;
             for (auto& e : log_)
                 if (e.id == t.id) {
                     e.text = t.text;
@@ -601,6 +603,8 @@ public:
                         e.place = Text(place, sizeof(place));
                 }
         }
+        if (heard && open_)
+            Lines();
     }
     void SetMailbox(const EdenDsmodHostExtensions* e) {
         if (e && e->store_u32 && e->mailbox_size >= 4)
@@ -679,9 +683,16 @@ private:
     // The controller goes to the page and back (R3 + down, B): the dialogue opens and closes with it
     void Pad(const EdenDsmodHostApi& h) {
         const bool now = h.get_i64 && h.get_i64(h.userdata, "@nav.active", 0) > 0; // 0 in a Peanuts that does not say: then A on the button opens it
+        release_ = release_ && now;
         if (now && !with_pad_) {
+            // The buttons that open it close it too, also when a finger opened it. A Peanuts that cannot take the controller back leaves
+            // it to the page, and the next press closes it.
             if (!open_)
                 OpenLog();
+            else if (h.get_i64(h.userdata, "@nav.release", 0) > 0) {
+                CloseLog();
+                release_ = true;
+            }
             boost_ticks_ = boost_known_ == std::size(boost_) ? 30 : 0;
             boost_was_ = boost_[boost_at_];
         } else if (!now && with_pad_) {
@@ -717,6 +728,11 @@ private:
     }
     // The page keeps the lines of the moment it opens, the last at the bottom, so nothing moves while someone reads
     void OpenLog() {
+        Lines();
+        open_ = true;
+    }
+    /// What the page shows, from what was said: when it opens, and with each letter while it is open
+    void Lines() {
         lines_.clear();
         std::string place;
         for (const auto& e : log_) {
@@ -749,7 +765,6 @@ private:
             lines_.erase(lines_.begin(), lines_.end() - std::ptrdiff_t(most));
         const std::size_t blocks = std::max<std::size_t>(1, (lines_.size() + LogBlock - 1) / LogBlock);
         lines_.insert(lines_.begin(), blocks * LogBlock - lines_.size(), {});
-        open_ = true;
     }
     void PublishLog(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
@@ -1131,7 +1146,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
         // 0 the logo, 1 the party, 2 a battle, 3 the world map, 4 what was said. While the page has the controller it is always 4, whose B gives it back. The page follows its changes, so the first samples say 0 even when a game is on already
-        const bool log = with_pad_ || (open_ && loaded_ && samples_ >= 3);
+        const bool log = (with_pad_ && !release_) || (open_ && loaded_ && samples_ >= 3);
+        num("nav.release", release_);
         num("view", log ? 4 : !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
         if (log)
             PublishLog(h);
@@ -1248,7 +1264,7 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     std::vector<Entry> log_;
     std::vector<std::string> lines_; // of the page that is open
     u32 said_ = 0;
-    bool open_ = false, with_pad_ = false;
+    bool open_ = false, with_pad_ = false, release_ = false;
     int boost_ticks_ = 0;
     u8 boost_[8]{}, boost_was_ = 0;
     std::size_t boost_at_ = 0, boost_known_ = 0;

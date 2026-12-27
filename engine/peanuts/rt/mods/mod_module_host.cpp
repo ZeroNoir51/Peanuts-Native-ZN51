@@ -398,6 +398,9 @@ void ModRuntime::InitializeGameModule() {
             // cleared before the next one.
             return rt.nav_state.controller.Active() ? 1 : 0;
         }
+        if (std::strcmp(name, "@nav.release") == 0) {
+            return 1; // PNRT (zn51): a module that publishes "nav.release" = 1 gives the controller back (UpdateNav)
+        }
         if (const auto source = SourceQuery(rt, name)) {
             return *source;
         }

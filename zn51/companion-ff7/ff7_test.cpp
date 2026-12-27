@@ -292,7 +292,25 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     Tap(rt, 620, 158); Ticks(rt, 60); Page(rt, "talk", "the button opens it by touch");
     Check(!Gated(), "by touch the game keeps the controller");
     Shot(rt, out / "26-touch.png", 5);
+    // It follows what is being said
+    const auto before = last;
+    g.Say(0, 2, "Tifa\n\"Said while"); Ticks(rt, 3); Shot(rt, out / "27-live.png", 5);
+    const auto half = last;
+    Check(half != before, "what is said appears on the open page");
+    g.Say(0, 2, "Tifa\n\"Said while the page is open.\""); Ticks(rt, 3); Shot(rt, out / "28-live.png", 5);
+    Check(last != half, "letter by letter");
+    for (int i = 0; i < 12; ++i) { g.Say(0, 2, "Tifa\n\"Another one, number " + std::to_string(i) + "\""); Ticks(rt, 2); g.Say(0, 0, ""); Ticks(rt, 1); }
+    Shot(rt, out / "29-live-end.png", 5);
     Tap(rt, 1090, 70); Ticks(rt, 60); Page(rt, "field", "and closes it");
+    Tap(rt, 620, 158); Ticks(rt, 60); Page(rt, "talk", "open by touch again");
+    Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "field", "R3 + down goes back at once, though a finger opened it");
+    Pad(rt, 0); Ticks(rt, 10); Check(!Gated(), "and the game has the controller");
+    Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "talk", "R3 + down opens it once more");
+    const auto held = (Shot(rt, out / "30-pad.png", 5), last);
+    Pad(rt, 0); g.Say(0, 2, "Said while the page has the controller"); Ticks(rt, 3); Shot(rt, out / "31-pad-live.png", 5);
+    Check(last != held, "it follows with the controller too");
+    g.Say(0, 0, ""); Pad(rt, R3 | Down); Ticks(rt, 6); Page(rt, "field", "and R3 + down closes it at once");
+    Pad(rt, 0); Ticks(rt, 10); Check(!Gated(), "the game has the controller at the end");
 }
 
 int main(int argc, char** argv) {

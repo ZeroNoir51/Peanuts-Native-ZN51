@@ -507,6 +507,9 @@ void ModRuntime::UpdateNav(StateSnapshot& snapshot) {
         nav_state.gate_on = false;
         nav_state.has_focus = false;
     }
+    if (nav_state.controller.Active() && snapshot.GetInt("nav.release") > 0) {
+        NavOff("the module gave it back"); // PNRT (zn51): what is held stays hidden from the game until released
+    }
     if (!nav_state.controller.Active()) {
         snapshot.ints["@nav.active"] = 0;
         return;

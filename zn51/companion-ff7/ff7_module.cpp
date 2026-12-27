@@ -1028,7 +1028,7 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
                 break;
             }
             if (!t.text.empty() && m.texts.size() < MenuTexts) {
-                if (r[0] == KindText)
+                if (r[0] == KindText || r[0] == KindLetter) // a word of letters is one text, at its first
                     spots.push_back({x, y, t.x});
                 m.texts.push_back(std::move(t));
             }

@@ -195,6 +195,11 @@ void Menus(Game& g, PnRt* rt, const std::filesystem::path& out) {
     { Frame f; commands(f); f.Send(106, 350); }
     Shot(rt, out / "7-commands.png");
     Check(Pixels(0xFFFFFF, 20, 48, 1220, 364) > 500, "the commands are on the page");
+    { // Limit instead of Attack, in letters of their own: the hand has to find it too
+        const auto limit = [&](int hand) { Frame f; f.Letters(1, 156, 350, "Limit"); f.Text(1, 156, 374, "Magic"); f.Text(1, 156, 398, "Mug"); f.Text(1, 156, 422, "Item"); f.Send(106, hand); };
+        limit(374); Shot(rt, out / "7-limit-magic.png"); const auto magic = last;
+        limit(350); Shot(rt, out / "7-limit.png"); Check(last != magic, "the hand is at Limit, not at Magic");
+    }
     Window(g, 5, true, {{70, 344, 470, 136}});
     { Frame f; commands(f); f.Scroll(5, 4, 320, 40, 515, 354, 20, 116);
       const char* names[] = {"Potion", "Hi-Potion", "Phoenix Down", "Grenade", "Ether"};

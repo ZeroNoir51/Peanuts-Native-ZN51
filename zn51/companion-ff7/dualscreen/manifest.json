@@ -6549,6 +6549,33 @@
      "src": "file:star-on.png",
      "color": "#FFFFFF",
      "need_bind": "field.filling"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      270,
+      1004,
+      700,
+      60
+     ],
+     "bg": "#FF141E5A",
+     "color": "#FFB8C0D8",
+     "frame": 3,
+     "need_bind": "note"
+    },
+    {
+     "type": "label",
+     "rect": [
+      620,
+      1022,
+      0,
+      0
+     ],
+     "text_scale": 4,
+     "color": "#FFFFD030",
+     "bind_text": "note.text",
+     "align": "center",
+     "need_bind": "note"
     }
    ]
   },

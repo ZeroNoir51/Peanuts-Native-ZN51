@@ -51,6 +51,11 @@ constexpr u32 ContentsCase = 0x6D7B5A; // how x86 0x6D797C finds what a window s
 
 // The world map
 constexpr u32 WorldKind = 0xE045E8;    // u32: 0 the world, 2 under water, 3 the snowfield
+constexpr u32 WorldMode = 0xE045E4;    // u32: 1 walking about, the others are ways in and out (x86 0x74FBEC)
+constexpr u32 FadeDark = 0xE2BBB0;     // s32, how black the world's own fade is, 0..255 (drawn by x86 0x75551A) ...
+constexpr u32 FadeStep = 0xE2A120;     // ... s32, what is added each frame; 0 = it stays as it is
+constexpr u32 NoGround = 0xE28C40;     // u32, frames without a valid place for the player; at 300 the game fades to black
+constexpr int FadeStuck = 120, FadeNote = 900; // ticks: two seconds black, and how long the note is up
 constexpr u32 WorldPlayer = 0xE3A7D0;  // pointer to who the player moves; 0 while the map is being set up
 constexpr u32 WorldFirst = 0xE39A00;   // pointer to the first thing on the map, each begins with a pointer to the next
 constexpr u32 WorldVehicles = 0x96DF08; // the kinds the game puts on its own map as points, s8: 0 the player, 1..5 the vehicles
@@ -607,8 +612,28 @@ public:
             lent_ = false;
         }
     }
+    /// Out of a town the world map can stay black: its fade is left full with a step of 0, and nothing moves it until the menu fades in
+    /// again. After two seconds of that, while walking about, it gets the step of the game's own fade in (x86 0x755B70 with 16).
+    void Light(const EdenDsmodHostApi& h) {
+        noted_ -= noted_ > 0;
+        u16 module = 0;
+        u32 player = 0, mode = 0, dark = 0, step = 0, lost = 0;
+        if (!Peek(h, Mode, &module, 2) || module != ModeWorld || !Peek(h, WorldPlayer, &player, 4) || !player || !Peek(h, WorldMode, &mode, 4) ||
+            mode != 1 || !Peek(h, FadeDark, &dark, 4) || !Peek(h, FadeStep, &step, 4) || step || s32(dark) <= 0) {
+            black_ = 0;
+            return;
+        }
+        if (++black_ < FadeStuck || !h.write_memory)
+            return;
+        black_ = 0;
+        Peek(h, NoGround, &lost, 4);
+        step = u32(-16);
+        if (Poke(h, FadeStep, &step, 4)) {
+            noted_ = FadeNote;
+            note_ = "Black screen fixed (" + std::to_string(dark) + ", " + std::to_string(lost) + ")";
+        }
+    }
     void Listen(const EdenDsmodHostApi& h) {
-        Fill(h);
         u16 mode = 0;
         if (!Peek(h, Mode, &mode, 2) || (mode != ModeField && mode != ModeWorld)) {
             for (auto& w : talk_)
@@ -1198,6 +1223,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
         h.publish_text(h.userdata, "time", time);
         h.publish_text(h.userdata, "place", place_.empty() ? "-" : place_.c_str());
         num("field", !battle_);
+        num("note", noted_ > 0);
+        h.publish_text(h.userdata, "note.text", note_.c_str());
         num("field.star", !battle_ && !shine_);
         num("field.filling", !battle_ && shine_);
         num("battle.star", battle_ && !shine_);
@@ -1307,6 +1334,8 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     u32 said_ = 0;
     bool open_ = false, both_ = true, fill_ = false, lent_ = false;
     int shine_ = 0;
+    int black_ = 0, noted_ = 0; // Light
+    std::string note_;
     int boost_ticks_ = 0;
     u8 boost_was_ = 0;
     bool loaded_ = false, battle_ = false;
@@ -1356,8 +1385,12 @@ void Sample(void* p, const EdenDsmodHostApi* h) {
 }
 void Tick(void* p, const EdenDsmodHostApi* h) { // also while no page is up
     try {
-        if (p && h)
-            static_cast<Reader*>(p)->Listen(*h);
+        if (p && h) {
+            auto& r = *static_cast<Reader*>(p);
+            r.Fill(*h); // these two count ticks: here only, Sample comes on top while a page is up
+            r.Light(*h);
+            r.Listen(*h);
+        }
     } catch (...) {
     }
 }

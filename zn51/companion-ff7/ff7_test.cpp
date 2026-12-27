@@ -53,6 +53,7 @@ struct Game {
         for (uint32_t c = Save + 0x54; c < Save + 0x54 + 9 * 0x84; c += 0x84)
             for (const auto& [o, z] : {std::pair{0x0Fu, 1u}, {0x2Cu, 2u}, {0x30u, 2u}})
                 if (n == z && a == g->Where(c + o)) { std::memcpy(g->Pc(c + o), in, n); return 1; }
+        if (n == 4 && a == g->Where(0xE2A120)) { std::memcpy(g->Pc(0xE2A120), in, 4); return 1; } // the world's fade, let go
         std::fprintf(stderr, "ff7_test: the companion wrote to the game\n"); std::abort();
     }
     static uint8_t* At(void*, uint64_t a, size_t n) { return a >= Main && a + n <= Main + BlockAt + 0x100000 ? Ptr(a) : nullptr; }
@@ -338,6 +339,14 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     g.Set<uint32_t>(0xE3A7D0, 0xE39A10); g.Mode(3); Ticks(rt, 60); Shot(rt, out / "35-star-world.png", 5);
     g.Set<uint16_t>(Save + 0x54 + 0x2C, 1); Tap(rt, 1180, 60); Check(full() > 0, "on the world map too");
     Tap(rt, 1010, 60); Ticks(rt, 60); Page(rt, "talk", "the other button is next to it"); Both(); Ticks(rt, 60);
+    // The world's fade left black
+    const auto step = [&] { int32_t v; std::memcpy(&v, g.Pc(0xE2A120), 4); return v; };
+    const auto dark = [&](int mode, int black, int by) { g.Set<uint32_t>(0xE045E4, mode); g.Set<int32_t>(0xE2BBB0, black); g.Set<int32_t>(0xE2A120, by); };
+    dark(1, 0, 0); Ticks(rt, 200); Check(step() == 0, "a light world map is left alone");
+    dark(1, 200, 16); Ticks(rt, 200); Check(step() == 16, "and a fade that moves");
+    dark(2, 255, 0); Ticks(rt, 200); Check(step() == 0, "and the black on the way to the menu");
+    dark(1, 255, 0); Ticks(rt, 60); Check(step() == 0, "and a short black"); Ticks(rt, 90); Check(step() == -16, "a black that stays is faded in");
+    dark(1, 0, 0); Shot(rt, out / "37-fixed.png", 5);
     g.Set<uint16_t>(Save + 0x54 + 0x2C, 1);
     g.Mode(2); Ticks(rt, 60); Shot(rt, out / "36-star-battle.png", 5);
     Tap(rt, 1190, 30); Check(*boost == 1, "in a battle the game's help does it"); Ticks(rt, 40); Check(*boost == 0, "for a moment");

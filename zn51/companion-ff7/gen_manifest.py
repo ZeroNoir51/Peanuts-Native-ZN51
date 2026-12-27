@@ -197,7 +197,10 @@ world = [
 ] + [dict(type='image', color='#FFFFFF', rect=[0, 0, 30, 30], src='file:vehicle.png', x_bind=f'v{i}.x', y_bind=f'v{i}.y', need_bind=f'v{i}.on') for i in range(5)] + [
     dict(type='image', color='#FFFFFF', rect=[0, 0, 36, 36], src='file:here.png', x_bind='me.spot.x', y_bind='me.spot.y', need_bind='me.spot'),
     dict(type='image', color='#FFFFFF', rect=[0, 0, 60, 60], src='file:arrow.png', x_bind='me.x', y_bind='me.y', rotate_bind='me.turn', need_bind='me.moving'),
-] + talk_button(900, 24, 220, 64) + star(1140, 16, 80, [1125, 0, 115, 114], 'field')
+] + talk_button(900, 24, 220, 64) + star(1140, 16, 80, [1125, 0, 115, 114], 'field') + [
+    dict(type='rect', rect=[270, 1004, 700, 60], bg='#FF141E5A', color=EDGE, frame=3, need_bind='note'),
+    label(W // 2, 1022, bind_text='note.text', color='#FFFFD030', align='center', need_bind='note'),
+]
 marker('arrow.png', 152, arrow)
 marker('star.png', 96, five((255, 208, 48)))
 marker('star-on.png', 96, five((255, 255, 255)))

@@ -1,4 +1,4 @@
-# Sincronización con el Peanuts oficial (27/12/2026)
+# Sincronización con el Peanuts oficial (28/12/2026)
 
 - **Versión oficial 0.2.3** (`075173975`): ya está unida en `main` del fork, publicada como v0.2.3.5. Falta probarla en un dispositivo.
 - **dev hasta el 26/12** (`15348bac7`): 9 commits que el fork todavía no tiene. Se unen sin conflictos de texto (`git merge-tree`); no se compilaron ni se probaron.
@@ -16,6 +16,11 @@
   - **Controles:** `e2af478fe` vibración en mandos USB desde el panel del juego
   - El resto: biblioteca, kits, importación, textos y diagnóstico
   - No tocan Android GL ni el perfil de FF7 (0100A5B00BDC6000) ni `games/`. `1a543e152` cambia cómo se instala el perfil genérico de los kits.
+- **Nuevo en dev el 28/12** (`3086b5186`): 13 commits, 7 sin contar los merges. Son 60 pendientes en total. Se unen a `main` del fork (`3c13ad50f`, v0.2.3.14) sin conflictos de texto; no se compilaron ni se probaron.
+  - **Motor NVN (común, también Vulkan Android):** `4e20447ab` consultar un sync que nunca se envió ya no responde "listo"
+  - **Avisos de cierre:** `c81057a66`, `bc0081fef` un juego que se detiene solo muestra su propio texto y no se culpa a la CPU
+  - **Kits y shaders:** `3086b5186`, `4cf1a82af`, `0b8b54c28` (juegos de Next Level Games), `752787eec`
+  - No tocan Android GL, el perfil de FF7 (0100A5B00BDC6000) ni `games/`.
 - **PR #3154** (Android GL): sigue abierto, mismo commit `95af705f6`.
 - **Para unir dev:** `git fetch origin +refs/heads/dev:refs/remotes/origin/dev` (el clon solo sigue `main`) y `git merge origin/dev`. `main` ya usa las carpetas nuevas.
 

@@ -1,10 +1,10 @@
 {
-  "dev_sha": "1521c8b2659cda5643f87342b30a4f436fb94d35",
+  "dev_sha": "3086b5186177193ba4823ccdfe77013899cfc0e7",
   "pr3154_head": "95af705f69457e52c724f6240111d6f44c663008",
   "pr3154_state": "open",
   "base_used": "95af705f69457e52c724f6240111d6f44c663008",
   "official_main_merged": "075173975b2d06fda1cf72c465c8d3d70d5a3538",
-  "fork_main": "1ac7efc544abc477730482ee4e298febc5957126",
-  "result": "47 commits of dev pending (38 new since 2026-12-26), git merge-tree finds no conflict with fork main; not built or tested; #3154 unchanged",
-  "date": "2026-12-27"
+  "fork_main": "3c13ad50f79caf5401bf3723e5a8c41a53992dab",
+  "result": "60 commits of dev pending (13 new since 2026-12-27), git merge-tree finds no conflict with fork main; not built or tested; #3154 unchanged",
+  "date": "2026-12-28"
 }

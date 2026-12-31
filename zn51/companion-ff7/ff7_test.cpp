@@ -2,6 +2,7 @@
 //   ff7_test <package dir> <out dir> [romfs dir]     exit 0 when every check passed; with the player's own romfs the pages have their art
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <iterator>
@@ -258,6 +259,7 @@ void Pad(PnRt* rt, uint64_t b) {
     const auto put = [](uint64_t at, uint64_t v) { std::memcpy(Game::Ptr(at), &v, 8); };
     put(Main + 0x1BEADB0, At); put(At + 8, At + 0x100); put(At + 0x100, At + 0x200); put(At + 0x288, At + 0x300);
     put(At + 0x300, Main + 0x12CBA60); put(At + 0x320, b);
+    std::memset(Game::Ptr(At + 0x330), 0, 0x28);
     if (was & ~b & 1 << 5) *Game::Ptr(Main + 0x12E60BA) ^= 1;
     was = b;
 }
@@ -354,6 +356,61 @@ void Talks(Game& g, PnRt* rt, const std::filesystem::path& out) {
     *boost = 1; Tap(rt, 1190, 30); Ticks(rt, 40); Check(*boost == 1, "help that was on stays on"); *boost = 0;
     Tap(rt, 1190, 30); pn_rt_set_present(rt, 0); Ticks(rt, 40); Check(*boost == 0, "also when the page goes away meanwhile"); pn_rt_set_present(rt, 1);
     g.Mode(1); Ticks(rt, 60);
+}
+
+/// As many ticks as a wait takes on the device, without the wait
+void Skip(PnRt* rt, int n) { while (n--) pn_rt_tick(rt); }
+double Light() { double n = 0; for (uint32_t p : last) n += (p >> 16 & 255) + (p >> 8 & 255) + (p & 255); return n / double(last.size()) / 3; }
+bool On(PnRt* rt, const char* page) { char s[256]; pn_rt_status(rt, s, sizeof(s)); return std::strstr(s, (std::string("page=") + page).c_str()); }
+void Panel(Game& g, PnRt* rt, const std::filesystem::path& out) {
+    constexpr int Minute = 3600;
+    const auto stick = [](int i, float v) { std::memcpy(Game::Ptr(Main + 0x4800330 + i * 4), &v, 4); };
+    const auto press = [&] { Pad(rt, 2); Ticks(rt, 2); Pad(rt, 0); };
+    // The logo comes by itself: how many ticks until it does, and how long it stays
+    const auto wait = [&](int most) { int n = 0; while (n < most && !On(rt, "waiting")) { pn_rt_tick(rt); ++n; } return n; };
+    g.Mode(1); press(); Shot(rt, out / "40-light.png", 70); const double full = Light();
+    // Dim: nothing pressed for two minutes
+    Skip(rt, 2 * Minute - 200); Shot(rt, out / "41-almost.png", 70); Check(Light() > full * .98, "not dim before two minutes");
+    Skip(rt, 200); Shot(rt, out / "42-dim.png", 80); const double dim = Light();
+    std::printf("light %.1f, dim %.1f\n", full, dim); Check(dim < full * .4 && dim > full * .15, "dim after two minutes without a button");
+    press(); Shot(rt, out / "43-button.png", 80); Check(Light() > full * .98, "a button brings the light back");
+    Skip(rt, 2 * Minute); Ticks(rt, 70); stick(3, .2f); Shot(rt, out / "44-drift.png", 70); Check(Light() < full * .4, "a stick at rest does not");
+    stick(3, .9f); Shot(rt, out / "44-stick.png", 80); Check(Light() > full * .98, "a stick does"); stick(3, 0);
+    wait(6 * Minute); Skip(rt, 200); // the rest may be due by now
+    press(); Skip(rt, 2 * Minute + 10); Ticks(rt, 70); Tap(rt, 300, 950); Shot(rt, out / "45-touch.png", 80); Check(Light() > full * .98, "a touch does, anywhere");
+    for (int i = 0; i < 3; ++i) { stick(0, -1); Skip(rt, Minute); } Shot(rt, out / "46-held.png", 5); Check(Light() > full * .98, "a stick held for long is somebody playing"); stick(0, 0);
+    // The rest: every five minutes
+    wait(6 * Minute); Skip(rt, 200); Page(rt, "field", "after the rest the party is back");
+    press(); int n = wait(6 * Minute); std::printf("the next rest after %d ticks\n", n + 200);
+    Check(n + 200 > 5 * Minute - 60 && n + 200 < 5 * Minute + 200, "the next one five minutes later");
+    Skip(rt, 200); press(); Skip(rt, 3 * Minute); press(); Skip(rt, 2 * Minute - 260); press();
+    while (!On(rt, "waiting")) Ticks(rt, 1);
+    Shot(rt, out / "47-logo.png", 45); Page(rt, "waiting", "the logo"); Check(Light() > 3, "it can be seen");
+    Shot(rt, out / "48-back.png", 90); Page(rt, "field", "half a second later it is back"); Check(Light() > full * .98, "as light as before");
+    { // as it is seen, tick by tick: dark, the logo whole for half a second, back
+        press(); while (!On(rt, "waiting")) { pn_rt_tick(rt); }
+        int whole = 0, ticks = 0; double most = 0; std::vector<double> seen;
+        for (; ticks < 100; ++ticks) { Ticks(rt, 1); uint32_t w, h; if (pn_rt_frame(rt, &w, &h, nullptr, 0)) pn_rt_frame(rt, &w, &h, last.data(), last.size()); seen.push_back(Light()); if (On(rt, "waiting")) most = std::max(most, seen.back()); }
+        for (double v : seen) whole += std::abs(v - most) < .05;
+        std::printf("the logo whole for %d ticks\n", whole); Check(whole >= 30 && whole <= 50, "half a second of logo, and the ends of the two fades"); Skip(rt, 60); press();
+    }
+    // Never in a battle
+    g.Mode(2); int seen = 0;
+    for (int i = 0; i < 7 * Minute; ++i) { pn_rt_tick(rt); seen += !(i % 10) && !On(rt, "battle"); }
+    Check(seen <= 2, "never in a battle, even when it is due"); Page(rt, "battle", "seven minutes of battle");
+    press(); g.Mode(1); Ticks(rt, 60); Page(rt, "field", "not right after it"); n = wait(Minute); Check(n < 120, "but two seconds later"); std::printf("%d ticks\n", n);
+    Skip(rt, 200);
+    wait(6 * Minute); g.Mode(2); Ticks(rt, 40); Page(rt, "battle", "a battle that begins in the middle has its page at once"); Shot(rt, out / "49-battle.png", 60); Check(Light() > 20, "and its light");
+    g.Mode(1); n = wait(4 * Minute); Check(n == 4 * Minute, "that one is not made up for");
+    // With the dialogue open, and on the world map
+    press(); Pad(rt, 1 << 15); Ticks(rt, 3); Pad(rt, 1 << 5 | 1 << 15); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60); Page(rt, "talk", "the dialogue is open");
+    wait(6 * Minute); Page(rt, "waiting", "it rests too"); Ticks(rt, 160); Page(rt, "talk", "and is open again");
+    Pad(rt, 1 << 15); Ticks(rt, 3); Pad(rt, 1 << 5 | 1 << 15); Ticks(rt, 3); Pad(rt, 0); Ticks(rt, 60);
+    g.Set<uint32_t>(0xE3A7D0, 0xE39A10); g.Mode(3); Ticks(rt, 60); wait(6 * Minute); Page(rt, "waiting", "and the world map");
+    int shown = 0; for (int i = 0; i < 160; ++i) { Ticks(rt, 1); shown += MapHidden() == 0; } Page(rt, "world", "the map again"); Check(!shown, "the game's small map did not come up meanwhile");
+    g.Mode(20); Ticks(rt, 60); Page(rt, "waiting", "the title"); Pad(rt, 0); Skip(rt, 2 * Minute + 60); Shot(rt, out / "50-title-dim.png", 80); const double logo = Light();
+    press(); Shot(rt, out / "51-title.png", 80); Check(logo < Light() * .5, "the title goes dim too");
+    g.Mode(1); g.Set<uint32_t>(0xE3A7D0, 0); press(); Ticks(rt, 60);
 }
 
 int main(int argc, char** argv) {
@@ -460,7 +517,9 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 40; ++i) { pn_rt_tick(rt); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
     Check(Hidden() == 120, "another battle");
     g.Mode(1); g.Set<uint32_t>(0xE3A7D0, 0);
-    Talks(g, rt, out);
+    const char* part = std::getenv("FF7_PART"); // "talks" or "panel": the two take a while, and need nothing of each other
+    if (!part || !std::strcmp(part, "talks")) Talks(g, rt, out);
+    if (!part || !std::strcmp(part, "panel")) Panel(g, rt, out);
     g.Mode(2); Ticks(rt, 40);
     pn_rt_destroy(rt);
     Check(Hidden() == 0, "the companion ends: the panel is left alone");

@@ -144,7 +144,7 @@ def menus():
 waiting = [
     dict(type='image', rect=[250, 30, 740, 740], src='module:title'),
     label(W // 2, 770, 'FINAL FANTASY VII', 11, align='center'),
-    label(W // 2, 900, 'Load a save to see your party', 4, DIM, align='center'),
+    label(W // 2, 900, 'Load a save to see your party', 4, DIM, align='center', need_bind='start'),
     label(W // 2, 970, bind_text='module_error_message', scale=3, color='#FFFF8080', align='center', need_bind='module_error',
           wrap_width=1100, max_lines=3),
 ]
@@ -201,6 +201,14 @@ world = [
     dict(type='rect', rect=[270, 1004, 700, 60], bg='#FF141E5A', color=EDGE, frame=3, need_bind='note'),
     label(W // 2, 1022, bind_text='note.text', color='#FFFFD030', align='center', need_bind='note'),
 ]
+# For the panel: `dim` after a while without a button or a touch, `rest` on the way to the logo every five minutes (the module's Rest)
+def veil(gate, bg, ms):
+    return dict(type='rect', rect=[0, 0, W, H], bg=bg, color='#00000000', frame=0, anim=dict({'bind': gate, 'from': 'fade'}, ms=ms))
+
+
+for page in (waiting, party, fighting, world, talk):
+    page.insert(0, dict(type='rect', rect=[0, 0, W, H], bg='#00000000', color='#00000000', on_tap='wake', need_bind='dim'))
+    page += ([] if page is waiting else [veil('rest', '#E0000000', 420)]) + [veil('dim', '#B4000000', 900)]
 marker('arrow.png', 152, arrow)
 marker('star.png', 96, five((255, 208, 48)))
 marker('star-on.png', 96, five((255, 255, 255)))
@@ -221,7 +229,8 @@ manifest = {
     'canvas_w': W, 'canvas_h': H, 'background': BG,
     'font': 'file:font.mfnt', 'font_atlas': 'file:font.png',
     'nav': False,
-    'actions': {'log': {'kind': 'module', 'action': 'log'}, 'fill': {'kind': 'module', 'action': 'fill'}},
+    'actions': {'log': {'kind': 'module', 'action': 'log'}, 'fill': {'kind': 'module', 'action': 'fill'},
+                'wake': {'kind': 'module', 'action': 'wake'}},
     'pages': [{'id': 'waiting', 'title': 'waiting', 'widgets': waiting}, {'id': 'field', 'title': 'field', 'widgets': party},
               {'id': 'battle', 'title': 'battle', 'widgets': fighting}, {'id': 'world', 'title': 'world', 'widgets': world},
               {'id': 'talk', 'title': 'talk', 'widgets': talk, 'scrolls': [talk_scroll]}],

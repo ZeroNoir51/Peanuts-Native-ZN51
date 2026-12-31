@@ -26,6 +26,10 @@
   "fill": {
    "kind": "module",
    "action": "fill"
+  },
+  "wake": {
+   "kind": "module",
+   "action": "wake"
   }
  },
  "pages": [
@@ -33,6 +37,19 @@
    "id": "waiting",
    "title": "waiting",
    "widgets": [
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "wake",
+     "need_bind": "dim"
+    },
     {
      "type": "image",
      "rect": [
@@ -67,6 +84,7 @@
      "text_scale": 4,
      "color": "#FF7C88B8",
      "align": "center",
+     "need_bind": "start",
      "text": "Load a save to see your party"
     },
     {
@@ -84,6 +102,23 @@
      "need_bind": "module_error",
      "wrap_width": 1100,
      "max_lines": 3
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#B4000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "dim",
+      "from": "fade",
+      "ms": 900
+     }
     }
    ]
   },
@@ -91,6 +126,19 @@
    "id": "field",
    "title": "field",
    "widgets": [
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "wake",
+     "need_bind": "dim"
+    },
     {
      "type": "rect",
      "rect": [
@@ -935,6 +983,40 @@
      "src": "file:star-on.png",
      "color": "#FFFFFF",
      "need_bind": "field.filling"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#E0000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "rest",
+      "from": "fade",
+      "ms": 420
+     }
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#B4000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "dim",
+      "from": "fade",
+      "ms": 900
+     }
     }
    ]
   },
@@ -942,6 +1024,19 @@
    "id": "battle",
    "title": "battle",
    "widgets": [
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "wake",
+     "need_bind": "dim"
+    },
     {
      "type": "label",
      "rect": [
@@ -6352,6 +6447,40 @@
      "src": "file:star-on.png",
      "color": "#FFFFFF",
      "need_bind": "battle.filling"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#E0000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "rest",
+      "from": "fade",
+      "ms": 420
+     }
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#B4000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "dim",
+      "from": "fade",
+      "ms": 900
+     }
     }
    ]
   },
@@ -6359,6 +6488,19 @@
    "id": "world",
    "title": "world",
    "widgets": [
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "wake",
+     "need_bind": "dim"
+    },
     {
      "type": "label",
      "rect": [
@@ -6576,6 +6718,40 @@
      "bind_text": "note.text",
      "align": "center",
      "need_bind": "note"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#E0000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "rest",
+      "from": "fade",
+      "ms": 420
+     }
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#B4000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "dim",
+      "from": "fade",
+      "ms": 900
+     }
     }
    ]
   },
@@ -6583,6 +6759,19 @@
    "id": "talk",
    "title": "talk",
    "widgets": [
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#00000000",
+     "color": "#00000000",
+     "on_tap": "wake",
+     "need_bind": "dim"
+    },
     {
      "type": "rect",
      "rect": [
@@ -7059,6 +7248,40 @@
      "repeat": 30,
      "repeat_dy": 920,
      "scroll": "lines"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#E0000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "rest",
+      "from": "fade",
+      "ms": 420
+     }
+    },
+    {
+     "type": "rect",
+     "rect": [
+      0,
+      0,
+      1240,
+      1080
+     ],
+     "bg": "#B4000000",
+     "color": "#00000000",
+     "frame": 0,
+     "anim": {
+      "bind": "dim",
+      "from": "fade",
+      "ms": 900
+     }
     }
    ],
    "scrolls": [

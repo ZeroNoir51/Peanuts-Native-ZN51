@@ -5,8 +5,8 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); rt=$root/engine/peanuts/rt
 test=0; [ "${1:-}" = --test ] && { test=1; shift; }
-version=${1:-0.8.1}; title=0100A5B00BDC6000; out=${OUT:-$here/out}
-rm -rf "$out/stage" "$out/test"; mkdir -p "$out/stage" "$out/inc/core"
+version=${1:-0.9.0}; title=0100A5B00BDC6000; out=${OUT:-$here/out}
+rm -rf "$out/stage" "$out/test" "$out/test-panel"; mkdir -p "$out/stage" "$out/inc/core"
 ln -sfn "$rt/mods" "$out/inc/core/mods"
 python3 "$here/gen_manifest.py"
 bin=$(ls -d "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin); python3 "$here/gen_plan.py" "$bin/clang"
@@ -20,6 +20,8 @@ build android-arm64-v8a "$cxx" -static-libstdc++ -s -Wl,-z,max-page-size=16384
 if [ $test = 1 ]; then
   build linux-x86_64 g++
   g++ -std=c++20 -O1 -I"$rt" -I"$root/third_party/stb" "$here/ff7_test.cpp" "$RT_HOST/libpeanuts_rt.a" -lpthread -ldl -lz -o "$out/ff7_test"
-  "$out/ff7_test" "$out/stage/linux-x86_64" "$out/test" ${ROMFS:+"$ROMFS"}
+  FF7_PART=panel "$out/ff7_test" "$out/stage/linux-x86_64" "$out/test-panel" ${ROMFS:+"$ROMFS"} > "$out/panel.log" 2>&1 & panel=$!
+  FF7_PART=talks "$out/ff7_test" "$out/stage/linux-x86_64" "$out/test" ${ROMFS:+"$ROMFS"}
+  wait $panel || { cat "$out/panel.log"; exit 1; }
 fi
 sha256sum "$out/$title-FinalFantasyVII-$version.dsmod.zip"

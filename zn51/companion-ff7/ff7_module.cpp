@@ -77,6 +77,12 @@ constexpr int LogBlock = 20, LogBlocks = 30;     // gen_manifest.py: lines the p
 constexpr std::size_t LogWidth = 58, LogMost = 250;        // letters of a line, pages kept
 constexpr u64 Controllers = 0x1BEADB0, ControllerKind = 0x12CBA60; // in main: the way to the controller's state, and its class
 constexpr int FillTicks = 30; // half a second
+// For the panel, an AMOLED one on a Thor. In ticks, of which there are sixty a second, counted while the page is up
+constexpr int QuietTicks = 2 * 60 * 60;   // without a button, a stick or a touch: the page goes dim
+constexpr int RestEvery = 5 * 60 * 60;    // outside a battle: the page goes dark, the logo shows for half a second, and it is back
+constexpr int RestCalm = 2 * 60;          // not right after a battle
+constexpr int RestDark = 27, RestLogo = RestDark + 27 + 30; // the fades are of 450 ms (gen_manifest.py), the half second comes after the second
+constexpr float StickOn = 0.4f;           // the game's own (main+0x11ae7b8)
 constexpr u64 ButtonR3 = 1 << 5, ButtonDown = 1 << 15;
 constexpr u64 Booster = 0x12E60BA; // in main: 1 while the Switch game's own help (R3) keeps HP, MP and LIMIT full
 
@@ -94,7 +100,7 @@ constexpr int MenuTexts = 40, MenuIcons = 16, ScrollThumb = 45;
 constexpr double DigitWidth = 3.4; // of the page's font, by size
 
 // Mode's values (FFNx, enum ff7_game_modes)
-constexpr u16 ModeField = 1, ModeBattle = 2, ModeWorld = 3;
+constexpr u16 ModeField = 1, ModeBattle = 2, ModeWorld = 3, ModeMenu = 5;
 bool Playing(u16 mode) {
     switch (mode) {
     case 0:                              // starting
@@ -571,6 +577,9 @@ class Reader {
 public:
     /// The page's button.
     bool Act(std::string_view what) {
+        quiet_ = 0;
+        if (what == "wake")
+            return true;
         if (what == "log")
             open_ ? CloseLog() : OpenLog();
         else if (what == "fill")
@@ -697,6 +706,8 @@ public:
         samples_ += samples_ < 3;
         Listen(h);
         Pad(h);
+        quiet_ = Used(h) ? 0 : std::min(quiet_ + 1, QuietTicks);
+        since_ = std::min(since_ + 1, RestEvery);
         u16 mode = 0;
         const bool playing = Peek(h, Mode, &mode, 2) && Playing(mode);
         Member party[3];
@@ -711,6 +722,7 @@ public:
             HideMap(false);
             menu_ = {};
             travel_ = {};
+            Rest(false);
             if (loaded_ && ++missing_ < 30 && mode != 20)
                 return Publish(h);
             loaded_ = false;
@@ -722,7 +734,10 @@ public:
         gil_ = gil;
         seconds_ = seconds;
         place_ = Text(place, sizeof(place));
+        if (mode == ModeBattle && !battle_)
+            quiet_ = 0; // one that begins is looked at
         battle_ = mode == ModeBattle;
+        Rest(mode == ModeField || mode == ModeWorld || mode == ModeMenu);
         // Only when everything the panel shows was read for every member
         const bool hide = battle_ && std::all_of(party_, party_ + 3, [](const Member& m) { return !m.on || m.fighting; });
         const u32 menus = hide ? MenuWindows(h) : 0;
@@ -751,10 +766,40 @@ private:
 
     /// The buttons as the game has them: the state its own functions of R3 and L3 ask (main+0x111be00), not taken from it
     static bool Held(const EdenDsmodHostApi& h, u64& buttons) {
+        u64 p = 0;
+        return Controller(h, p) && dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, p + 0x20, &buttons, 8);
+    }
+    static bool Controller(const EdenDsmodHostApi& h, u64& p) {
         const auto at = [&](u64 a, u64& v) { return dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, a, &v, 8); };
-        u64 p = 0, kind = 0;
+        u64 kind = 0;
         return at(h.main_base + Controllers, p) && p && at(p + 8, p) && p && at(p, p) && p && at(p + 0x88, p) && p && at(p, kind) &&
-               kind == h.main_base + ControllerKind && at(p + 0x20, buttons);
+               kind == h.main_base + ControllerKind;
+    }
+    /// A button or a stick, as the game has them: u64 buttons at +0x20, ten floats of sticks at +0x30. What cannot be read counts as used:
+    /// the page never goes dim over somebody who plays
+    static bool Used(const EdenDsmodHostApi& h) {
+        u64 p = 0;
+        u8 r[0x38];
+        if (!Controller(h, p) || !dsmod_sdk::ReadGuest<dsmod_sdk::MissingIsMapped::Reject>(h, p + 0x20, r, sizeof(r)))
+            return true;
+        u64 buttons = 0;
+        float sticks[10];
+        std::memcpy(&buttons, r, 8);
+        std::memcpy(sticks, r + 0x10, sizeof(sticks));
+        return buttons || std::any_of(std::begin(sticks), std::end(sticks), [](float v) { return std::abs(v) > StickOn; });
+    }
+    /// The page's rest, only while `calm`: whatever else begins, a battle above all, has its page at once
+    void Rest(bool calm) {
+        calm_ = calm ? std::min(calm_ + 1, RestCalm) : 0;
+        if (!calm) {
+            if (rest_ > RestDark)
+                since_ = 0; // the logo was up already
+            rest_ = 0;
+        } else if (rest_ ? ++rest_ > RestLogo : false) {
+            rest_ = since_ = 0;
+        } else if (!rest_ && since_ >= RestEvery && calm_ >= RestCalm) {
+            rest_ = 1;
+        }
     }
 
     // R3 + down opens and closes the dialogue, and the game keeps the controller. In a battle the page is the battle's
@@ -1209,8 +1254,11 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     void Publish(const EdenDsmodHostApi& h) const {
         const auto num = [&](const char* k, s64 v) { h.publish_i64(h.userdata, k, v); };
         // 0 the logo, 1 the party, 2 a battle, 3 the world map, 4 what was said. It stays 4 until it is closed, but for a battle. The page follows its changes, so the first samples say 0 even when a game is on already
-        const bool log = open_ && loaded_ && !battle_ && samples_ >= 3;
-        num("view", log ? 4 : !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
+        const bool logo = rest_ > RestDark, log = open_ && loaded_ && !battle_ && samples_ >= 3;
+        num("dim", quiet_ >= QuietTicks);
+        num("rest", rest_ > 0);
+        num("start", !loaded_);
+        num("view", logo ? 0 : log ? 4 : !loaded_ || samples_ < 3 ? 0 : battle_ ? 2 : travel_.on ? 3 : 1);
         if (log)
             PublishLog(h);
         num("loaded", loaded_);
@@ -1337,6 +1385,7 @@ m.scroll_y = py(bar_y) + int((sh * sy - ScrollThumb) * std::clamp(first, 0, rows
     int black_ = 0, noted_ = 0; // Light
     std::string note_;
     int boost_ticks_ = 0;
+    int quiet_ = 0, since_ = 0, calm_ = 0, rest_ = 0; // Used, Rest
     u8 boost_was_ = 0;
     bool loaded_ = false, battle_ = false;
     Menu menu_;

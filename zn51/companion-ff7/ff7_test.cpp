@@ -378,7 +378,7 @@ void Panel(Game& g, PnRt* rt, const std::filesystem::path& out) {
     stick(3, .9f); Shot(rt, out / "44-stick.png", 80); Check(Light() > full * .98, "a stick does"); stick(3, 0);
     wait(6 * Minute); Skip(rt, 200); // the rest may be due by now
     press(); Skip(rt, 2 * Minute + 10); Ticks(rt, 70); Tap(rt, 300, 950); Shot(rt, out / "45-touch.png", 80); Check(Light() > full * .98, "a touch does, anywhere");
-    for (int i = 0; i < 3; ++i) { stick(0, -1); Skip(rt, Minute); } Shot(rt, out / "46-held.png", 5); Check(Light() > full * .98, "a stick held for long is somebody playing"); stick(0, 0);
+    for (int i = 0; i < 3; ++i) { stick(0, -1); Skip(rt, Minute); } Shot(rt, out / "46-held.png", 80); Check(Light() > full * .98, "a stick held for long is somebody playing"); stick(0, 0);
     // The rest: every five minutes
     wait(6 * Minute); Skip(rt, 200); Page(rt, "field", "after the rest the party is back");
     press(); int n = wait(6 * Minute); std::printf("the next rest after %d ticks\n", n + 200);

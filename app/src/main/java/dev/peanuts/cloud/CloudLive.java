@@ -94,7 +94,7 @@ public final class CloudLive {
         ViewGroup content = a.findViewById(android.R.id.content);
         if (content == null) return;
         float dp = a.getResources().getDisplayMetrics().density;
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(26 * dp), Math.round(26 * dp), Gravity.BOTTOM | Gravity.RIGHT);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(16 * dp), Math.round(16 * dp), Gravity.BOTTOM | Gravity.RIGHT);
         lp.setMargins(0, 0, Math.round(18 * dp), Math.round(18 * dp));
         arrow = new Arrow(a);
         content.addView(arrow, lp);

@@ -5,11 +5,13 @@ A Switch 2 game, in the zn51 fork only: Peanuts Native carries Switch 1 profiles
 
 ## Status
 
-Starts on a phone since it came back, with no picture yet: the first run (2027-01-01) stopped in the game's own check right after `nnMain`'s start, as its main thread asks for cores a Switch 1 has not (`Result 0xe201` from svc 0xf). A host check that came after the profile had gone (#3492) refused them; a Switch 2 game's cores are taken again. The earlier profile played the opening areas on Android (an AYN Thor among others), at 20 to 50 fps in the first level, with 6 to 8 GB in use.
+Plays: with the 0.2.3.18 test build the player reached the playable part, at a good speed by their report. No log of that run, no frame times and no memory use yet.
+
+The first run (0.2.3.17) stopped at the start: the main thread asks for cores a Switch 1 has not (`Result 0xe201` from svc 0xf), which a host check newer than the earlier profile refused (#3492). A Switch 2 game's cores are taken now (`engine/host/hle_thread.c`).
 
 ## Tested on
 
-- One phone with 12 GB, 2027-01-01: Prepare runs to its end; the start stops as above.
+- One phone with 12 GB, 2027-01-01: Prepare to its end, the start, and into the playable part (0.2.3.18). The phone, the driver and the options in use were not noted.
 - The code stubs, on an emulated CPU with made-up textures and heaps, 2027-01-01: textures keep their levels up to 512, every heap unit is handed out once and comes back, the game's registers are kept.
 
 ## Builds
@@ -20,7 +22,7 @@ Starts on a phone since it came back, with no picture yet: the first run (2027-0
 
 ## Open
 
-- Everything on a device: start, memory in use, speed, terrain with the textures at 512, shadows off, simpler terrain.
+- Measured numbers: memory in use, frame rate, a long session. Each lite option by itself, the terrain with the textures at 512, saving and loading.
 - The picture shapes other than 16:9 that the earlier profile had are left out.
 - The base game without the update is not listed.
 

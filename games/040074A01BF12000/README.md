@@ -5,11 +5,11 @@ A Switch 2 game, in the zn51 fork only: Peanuts Native carries Switch 1 profiles
 
 ## Status
 
-Not run since it came back. The earlier profile played the opening areas on Android (an AYN Thor among others), at 20 to 50 fps in the first level, with 6 to 8 GB in use.
+Starts on a phone since it came back, with no picture yet: the first run (2027-01-01) stopped in the game's own check right after `nnMain`'s start, as its main thread asks for cores a Switch 1 has not (`Result 0xe201` from svc 0xf). A host check that came after the profile had gone (#3492) refused them; a Switch 2 game's cores are taken again. The earlier profile played the opening areas on Android (an AYN Thor among others), at 20 to 50 fps in the first level, with 6 to 8 GB in use.
 
 ## Tested on
 
-- No phone yet with this version.
+- One phone with 12 GB, 2027-01-01: Prepare runs to its end; the start stops as above.
 - The code stubs, on an emulated CPU with made-up textures and heaps, 2027-01-01: textures keep their levels up to 512, every heap unit is handed out once and comes back, the game's registers are kept.
 
 ## Builds

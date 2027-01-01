@@ -28,6 +28,9 @@
 #define R_BAD_CORE    0xE201u   // 113 InvalidCoreId
 #define R_BAD_COMBO   0xE801u   // 116 InvalidCombination
 #define PROC_CORES    7ull      // the process's cores, as GetInfo CoreMask reports them (hle_svc.c)
+// A Switch 2 game names cores a Switch 1 has not (Donkey Kong Bananza's main thread sets such a mask at its start and aborts on InvalidCoreId). What the console gives it was not
+// measured, and here a core is only bookkeeping: every core from 0 to 63 is taken from a game whose sdk was built for the Switch 2, and its masks are not refused
+static inline int core_ok(int c) { return c >= 0 && (dm_sdk_ounce() ? c < 64 : c <= 3 && (PROC_CORES >> c & 1)); }
 #define WAITERS_BIT   0x40000000u
 #define H_CUR_THREAD  0xFFFF8000u
 
@@ -1638,7 +1641,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
     switch (num) {
     case 0x08: {  // CreateThread(→w1 handle; x1 entry, x2 argument, x3 stack top, w4 priority, w5 core)
         int core = (int)regs[5] == -2 ? 0 : (int)regs[5];
-        if (core < 0 || core > 3 || !(PROC_CORES >> core & 1)) { regs[0] = R_BAD_CORE; return 1; }   // Horizon: -1 and -3 too
+        if (!core_ok(core)) { regs[0] = R_BAD_CORE; return 1; }   // Horizon: -1 and -3 too
         thr_t *t = calloc(1, sizeof *t);
         wait_cv_init(&t->cv); pthread_cond_init(&t->pcv, NULL);   // wait_cv_init (WAIT_CLOCK)
         t->entry = regs[1]; t->arg = regs[2]; t->stack_top = regs[3] & ~0xFull;
@@ -1693,6 +1696,12 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         thr_t *t = h_get((uint32_t)regs[0], O_THREAD); int c = (int)regs[1]; uint64_t m = regs[2]; int64_t r = 0;
         if (c == -2) { c = 0; m = 1; }
         if (!t) r = R_BAD_HANDLE;
+        else if (dm_sdk_ounce()) {   // a Switch 2 game (core_ok): noted, never refused
+            static _Atomic int n; if ((m & ~PROC_CORES || c > 3) && atomic_fetch_add(&n, 1) < 8) LOG("SetThreadCoreMask: Switch 2 cores, thread %llu core %d mask %#llx", (unsigned long long)t->id, c, (unsigned long long)m);
+            if (c >= 0 && c < 64) t->core = c;
+            if (m) t->mask = m;
+            if (t->mask && (t->core < 0 || !(t->mask >> t->core & 1))) t->core = __builtin_ctzll(t->mask);
+        }
         else if (m & ~PROC_CORES) r = R_BAD_CORE;
         else if (!m) r = R_BAD_COMBO;
         else if (c > 3 || c < -3) r = R_BAD_CORE;

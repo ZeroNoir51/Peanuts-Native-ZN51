@@ -55,6 +55,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | RenderSubmit handoff: clear job handle and (fn, arg) before signaling/calling | race | gap | judgement | 1 | [DOOM Eternal](../../games/0100B1A00D8CE000/README.md) | id Tech 7 worker handoff race in DOOM Eternal main; a function-matched rule could carry it over the game updates |
 | `build` → `game` | terrain meshes turn coarse from half the distance while the game's distance LOD is on | rendering | gap | judgement | 1 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | the game's own voxel mesh set-up at a fixed address of this build |
 | `build` → `game` | textures from files load without their levels over 512, to fit a 12 GB phone | memory | gap | judgement | 1 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | the game's own texture cache at fixed addresses of this build; a function fingerprint could carry it over the updates |
+| `build` → `game` | the picture follows the window size: no larger than the Game resolution the player chose | rendering | gap | judgement | 1 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | four constants of the game's own renderer set-up and two screen-sized textures, at fixed addresses of this build |
 | `build` → `game` | the window size's two getter functions, set at load (DM_WINDOW_SIZE, the Android launcher's Game resolution) | rendering | gap | judgement | 1 | `window_fn`: [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | the game's own constant window size, at fixed offsets per main build; a function fingerprint (two leaf functions returning the size, found from their callers) could carry it over the game's updates |
 | `build` → `game` | unit heaps link their units as they are handed out, so a fresh heap takes no memory yet | memory | gap | judgement | 1 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | the game's own heap class at fixed addresses of this build; function fingerprints could carry it |
 | `build` → `sdk` | rows the rules would add the alignment cuts to (2d369d99, 12f16103, 311deab1) | address space | blocked: the games that reach them (Pokémon Brilliant Diamond, Monster Hunter Rise, 13 Sentinels: Aegis Rim; Brain Memory Training Academy; Ace Attorney Investigations Collection) have no Mac build: run one per build with the alignment cuts | checked: the rules resolved on each build's sdk, 2026-10-29 and 2026-10-30 | 19 | [sdk_patches.tsv](../../packer/sdk_patches.tsv) | the rules give these builds the same node area cut and the three alignment cuts more; each row keeps the alignment out |
@@ -95,7 +96,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [DARK SOULS: REMASTERED](#dark-souls-remastered) | 0 | 0 | 2 | 0 | 0 | `build` → `game` |
 | [DEAD OR ALIVE Xtreme 3 Scarlet](#dead-or-alive-xtreme-3-scarlet) | 1 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Digimon Story Time Stranger](#digimon-story-time-stranger) | 1 | 0 | 0 | 0 | 0 | `build` |
-| [Donkey Kong Bananza](#donkey-kong-bananza) | 0 | 1 | 5 | 0 | 0 | `build`, `build` → `game` ×3 |
+| [Donkey Kong Bananza](#donkey-kong-bananza) | 0 | 1 | 9 | 0 | 0 | `build`, `build` → `game` ×4 |
 | [DOOM Eternal](#doom-eternal) | 4 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [DRAGON BALL FighterZ](#dragon-ball-fighterz) | 0 | 2 | 0 | 0 | 1 | `build` → `engine` ×3 |
 | [DRAGON BALL: Sparking! ZERO](#dragon-ball-sparking-zero) | 11 | 0 | 0 | 0 | 0 | `build` → unreviewed |
@@ -311,13 +312,18 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `game`**, memory, gap, judgement: textures from files load without their levels over 512, to fit a 12 GB phone. The game's own texture cache at fixed addresses of this build; a function fingerprint could carry it over the updates
 - **`build` → `game`**, memory, gap, judgement: unit heaps link their units as they are handed out, so a fresh heap takes no memory yet. The game's own heap class at fixed addresses of this build; function fingerprints could carry it
 - **`build` → `game`**, rendering, gap, judgement: terrain meshes turn coarse from half the distance while the game's distance LOD is on. The game's own voxel mesh set-up at a fixed address of this build
+- **`build` → `game`**, rendering, gap, judgement: the picture follows the window size: no larger than the Game resolution the player chose. Four constants of the game's own renderer set-up and two screen-sized textures, at fixed addresses of this build
 
-- **v458752 `main`** `e25c90c1…` ([patches.tsv:13](../../games/040074A01BF12000/patches.tsv#L13))
+- **v458752 `main`** `e25c90c1…` ([patches.tsv:14](../../games/040074A01BF12000/patches.tsv#L14))
   - gate 5416987 at `+0x204b20`: sead's frame-rate controller: 60 / interval (w8 / w21, the controller in x20); the host makes it the measured rate (hle_fpslock.c sead_rate)
   - stub `+0x13e934`: unit heap allocation: goes on at the bump pointer
   - stub `+0x1730dc`: terrain mesh set-up: coarser meshes from half the distance (used only while its distance LOD is on)
   - stub `+0x1f0624`: texture cache: a file texture over 512 loads without its larger levels
+  - stub `+0x20b750`: ChromakeyFullTexture no larger than the window
   - stub `+0x401da0`: unit heap made: its units are linked as they are handed out
+  - stub `+0x5399b4`: renderer set-up: the picture is no larger than the window (the game: 1920x1080)
+  - stub `+0x5399cc`: renderer set-up: the smallest picture is no larger than the window (the game: 1280x720)
+  - stub `+0x549a44`: Capture texture no larger than the window
   - stub `+0x1a9d3d4`: unit heap emptied: linked lazily again
 
 ### DOOM Eternal
@@ -1497,7 +1503,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | `DM_DKB_NO_SHADOWS` | choice | an option_patch word that leaves out the sun's shadow passes (Ounce2NX's Shadow map: Off) | a player option, off by default: the shadow passes are about half of a level's draws, and a 12 GB phone may want the speed more than the shadows | — |
 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | `DM_DKB_LOW_LOD` | choice | option_patch words that turn the terrain's distance LOD on and halve the models' distance steps (Ounce2NX's Level of detail: Lower) | a player option, off by default: coarser terrain and models far away for less vertex load | — |
 
-### Profile code: 34 enhance, 0 repair
+### Profile code: 35 enhance, 0 repair
 
 | Game | Patch | Class | Why | Retired by |
 |---|---|---|---|---|
@@ -1535,6 +1541,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | textures from files load without their levels over 512, to fit a 12 GB phone | enhance | a smaller memory use than the console's 12 GB gives: the player's phone has 12 GB with Android in it | — |
 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | unit heaps link their units as they are handed out, so a fresh heap takes no memory yet | enhance | about 1 GB less in use at the start of play (Ounce2NX's measure), for a 12 GB phone | — |
 | [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | terrain meshes turn coarse from half the distance while the game's distance LOD is on | enhance | a part of the Simpler distant terrain option; without it the game leaves the distance LOD off in play and the distances are not read | — |
+| [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) | the picture follows the window size: no larger than the Game resolution the player chose | enhance | a Game resolution under 1080p, which the console does not have: the game drew its 1920x1080 picture into the smaller window and lost the right and the bottom | — |
 
 ### Profile code, the game's own defects: 7 compat
 

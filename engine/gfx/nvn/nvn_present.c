@@ -498,7 +498,14 @@ static void fstep_tick(const win_t *o, int c) {
 // texture is reported once and the whole texture shown, as before the layer crop was read here. lc receives the layer crop
 void dm_vi_layer_crop(int c[4]);   // hle_vi.c: x, y, w, h the game last cropped its layer to (all 0 = none)
 static const int *present_crop(const int win[4], int tw, int th, int lc[4]) {
-    if (win[2] || win[3]) return win;   // the window's own crop (present_crop_rect checks it)
+    if (win[2] > 0 && win[3] > 0 && win[0] >= 0 && win[1] >= 0 && win[0] < tw && win[1] < th && (win[2] > tw - win[0] || win[3] > th - win[1])) {
+        // A window crop that reaches past the texture shows the part the texture has (Donkey Kong Bananza crops 1920x1080 whatever its window: at a Game resolution of 1280x720 the
+        // present stretched the picture's last column and row over the rest of the screen)
+        static int once; if (!once++) LOG("[nvn] window crop %d,%d %dx%d reaches past the window texture %dx%d: cut to it", win[0], win[1], win[2], win[3], tw, th);
+        lc[0] = win[0]; lc[1] = win[1]; lc[2] = win[2] < tw - win[0] ? win[2] : tw - win[0]; lc[3] = win[3] < th - win[1] ? win[3] : th - win[1];
+        return lc;
+    }
+    if (win[2] || win[3]) return win;   // the window's own crop
     dm_vi_layer_crop(lc);
     if (!lc[2] || !lc[3]) return win;   // no layer crop either: the whole texture
     if (lc[0] + lc[2] > tw || lc[1] + lc[3] > th) {

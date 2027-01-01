@@ -34,7 +34,7 @@ The first run (0.2.3.17) stopped at the start: the main thread asks for cores a 
 |---|---|---|
 | Textures | always | a file texture over 512 loads without its larger levels. A lower cap needs more work: the terrain's 512 array textures are filled level for level from loaded ones |
 | Unit heaps | always | a fresh heap is not written through: Ounce2NX measured about 1 GB less at the start of play |
-| 1280x720 | the default Game resolution | the game's own is 2880x1620 |
+| 1280x720 | the default Game resolution | the game's own window is 2880x1620. Its renderer set-up and two screen-sized textures have 1920x1080 fixed, so under 1080p the picture lost its right and bottom (a player's picture of the title, 0.2.3.18); four stubs make them no larger than the window, and the host cuts the game's 1920x1080 window crop to the texture |
 | No shadows | option | no shadow passes: about 3,900 of the first level's 8,000 draws |
 | Simpler distant terrain | option | the terrain's distance LOD on, from half the distance, and the models' steps halved |
 

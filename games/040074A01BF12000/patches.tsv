@@ -4,6 +4,7 @@ format	1
 # 10-texture-cap, 20-unit-heap, 75-terrain-lod), MIT License, Copyright (c) 2026 Ounce2NX contributors, changed for this host:
 # - the texture stub signs the return address itself (pacibsp): a phone's CPU checks it, a Switch 1's has no such instruction; only its 512 cap is taken;
 # - the unit heap's allocation stub goes back with a branch, not a return.
+# The four picture stubs are this fork's, at the places Ounce2NX's patches/10-render-size.ini names: it writes a fixed size there, here they ask the game's own window size functions.
 # Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without
 # restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
 # Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
@@ -325,7 +326,85 @@ step_word	e25c90c1c136638885659fd55bf8a03b	bd011e60	str s0, [x19, #0x11c]
 step_word	e25c90c1c136638885659fd55bf8a03b	294b2668	ldp w8, w9, [x19, #0x58]
 step_b	e25c90c1c136638885659fd55bf8a03b	0x1730e0	back to the game
 step_put	e25c90c1c136638885659fd55bf8a03b	0x1730dc	b:terrain_half	terrain mesh set-up: coarser meshes from half the distance (used only while its distance LOD is on)
+# picture
+step_site	e25c90c1c136638885659fd55bf8a03b	0x5399b4	0887c0f2
+step_site	e25c90c1c136638885659fd55bf8a03b	0x5399cc	085ac0f2
+step_site	e25c90c1c136638885659fd55bf8a03b	0x20b750	0887c0f2
+step_site	e25c90c1c136638885659fd55bf8a03b	0x549a44	0987c0f2
+step_label	e25c90c1c136638885659fd55bf8a03b	pic_setup
+step_word	e25c90c1c136638885659fd55bf8a03b	a9be7be0	stp x0, x30, [sp, #-0x20]!
+step_word	e25c90c1c136638885659fd55bf8a03b	a90147f0	stp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	d53b4211	mrs x17, nzcv
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf770	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280f010	mov w16, #0x780
+step_word	e25c90c1c136638885659fd55bf8a03b	6b10001f	cmp w0, w16
+step_word	e25c90c1c136638885659fd55bf8a03b	1a903010	csel w16, w0, w16, lo
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf780	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280871e	mov w30, #0x438
+step_word	e25c90c1c136638885659fd55bf8a03b	6b1e001f	cmp w0, w30
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9e3000	csel w0, w0, w30, lo
+step_word	e25c90c1c136638885659fd55bf8a03b	aa008208	orr x8, x16, x0, lsl #32
+step_word	e25c90c1c136638885659fd55bf8a03b	d51b4211	msr nzcv, x17
+step_word	e25c90c1c136638885659fd55bf8a03b	a94147f0	ldp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a8c27be0	ldp x0, x30, [sp], #0x20
+step_b	e25c90c1c136638885659fd55bf8a03b	0x5399b8	back to the game
+step_label	e25c90c1c136638885659fd55bf8a03b	pic_least
+step_word	e25c90c1c136638885659fd55bf8a03b	a9be7be0	stp x0, x30, [sp, #-0x20]!
+step_word	e25c90c1c136638885659fd55bf8a03b	a90147f0	stp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	d53b4211	mrs x17, nzcv
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf770	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280a010	mov w16, #0x500
+step_word	e25c90c1c136638885659fd55bf8a03b	6b10001f	cmp w0, w16
+step_word	e25c90c1c136638885659fd55bf8a03b	1a903010	csel w16, w0, w16, lo
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf780	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	52805a1e	mov w30, #0x2d0
+step_word	e25c90c1c136638885659fd55bf8a03b	6b1e001f	cmp w0, w30
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9e3000	csel w0, w0, w30, lo
+step_word	e25c90c1c136638885659fd55bf8a03b	aa008208	orr x8, x16, x0, lsl #32
+step_word	e25c90c1c136638885659fd55bf8a03b	d51b4211	msr nzcv, x17
+step_word	e25c90c1c136638885659fd55bf8a03b	a94147f0	ldp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a8c27be0	ldp x0, x30, [sp], #0x20
+step_b	e25c90c1c136638885659fd55bf8a03b	0x5399d0	back to the game
+step_label	e25c90c1c136638885659fd55bf8a03b	pic_chroma
+step_word	e25c90c1c136638885659fd55bf8a03b	a9be7be0	stp x0, x30, [sp, #-0x20]!
+step_word	e25c90c1c136638885659fd55bf8a03b	a90147f0	stp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	d53b4211	mrs x17, nzcv
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf770	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280f010	mov w16, #0x780
+step_word	e25c90c1c136638885659fd55bf8a03b	6b10001f	cmp w0, w16
+step_word	e25c90c1c136638885659fd55bf8a03b	1a903010	csel w16, w0, w16, lo
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf780	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280871e	mov w30, #0x438
+step_word	e25c90c1c136638885659fd55bf8a03b	6b1e001f	cmp w0, w30
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9e3000	csel w0, w0, w30, lo
+step_word	e25c90c1c136638885659fd55bf8a03b	aa008208	orr x8, x16, x0, lsl #32
+step_word	e25c90c1c136638885659fd55bf8a03b	d51b4211	msr nzcv, x17
+step_word	e25c90c1c136638885659fd55bf8a03b	a94147f0	ldp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a8c27be0	ldp x0, x30, [sp], #0x20
+step_b	e25c90c1c136638885659fd55bf8a03b	0x20b754	back to the game
+step_label	e25c90c1c136638885659fd55bf8a03b	pic_capture
+step_word	e25c90c1c136638885659fd55bf8a03b	a9be7be0	stp x0, x30, [sp, #-0x20]!
+step_word	e25c90c1c136638885659fd55bf8a03b	a90147f0	stp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	d53b4211	mrs x17, nzcv
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf770	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280f010	mov w16, #0x780
+step_word	e25c90c1c136638885659fd55bf8a03b	6b10001f	cmp w0, w16
+step_word	e25c90c1c136638885659fd55bf8a03b	1a903010	csel w16, w0, w16, lo
+step_bl	e25c90c1c136638885659fd55bf8a03b	0x5bf780	the window size function
+step_word	e25c90c1c136638885659fd55bf8a03b	5280871e	mov w30, #0x438
+step_word	e25c90c1c136638885659fd55bf8a03b	6b1e001f	cmp w0, w30
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9e3000	csel w0, w0, w30, lo
+step_word	e25c90c1c136638885659fd55bf8a03b	aa008209	orr x9, x16, x0, lsl #32
+step_word	e25c90c1c136638885659fd55bf8a03b	d51b4211	msr nzcv, x17
+step_word	e25c90c1c136638885659fd55bf8a03b	a94147f0	ldp x16, x17, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a8c27be0	ldp x0, x30, [sp], #0x20
+step_b	e25c90c1c136638885659fd55bf8a03b	0x549a48	back to the game
+step_put	e25c90c1c136638885659fd55bf8a03b	0x5399b4	b:pic_setup	renderer set-up: the picture is no larger than the window (the game: 1920x1080)
+step_put	e25c90c1c136638885659fd55bf8a03b	0x5399cc	b:pic_least	renderer set-up: the smallest picture is no larger than the window (the game: 1280x720)
+step_put	e25c90c1c136638885659fd55bf8a03b	0x20b750	b:pic_chroma	ChromakeyFullTexture no larger than the window
+step_put	e25c90c1c136638885659fd55bf8a03b	0x549a44	b:pic_capture	Capture texture no larger than the window
 binding	what=sead's frame-rate controller's place for v458752, named whatever the search finds	now=build	goal=build	purpose=frame rate	why=an override of the rewriter's search (nso_code.py sead_find), which finds the same place by the controller's code
 binding	what=textures from files load without their levels over 512, to fit a 12 GB phone	now=build	goal=game	purpose=memory	why=the game's own texture cache at fixed addresses of this build; a function fingerprint could carry it over the updates
 binding	what=unit heaps link their units as they are handed out, so a fresh heap takes no memory yet	now=build	goal=game	purpose=memory	why=the game's own heap class at fixed addresses of this build; function fingerprints could carry it
 binding	what=terrain meshes turn coarse from half the distance while the game's distance LOD is on	now=build	goal=game	purpose=rendering	why=the game's own voxel mesh set-up at a fixed address of this build
+binding	what=the picture follows the window size: no larger than the Game resolution the player chose	now=build	goal=game	purpose=rendering	why=four constants of the game's own renderer set-up and two screen-sized textures, at fixed addresses of this build

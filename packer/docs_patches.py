@@ -309,6 +309,8 @@ PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why
      {'class': 'enhance', 'why': "the game's speed follows the measured frame rate, which the console never needs"}),
     ('040074A01BF12000', 'textures from files load without their levels over 512, to fit a 12 GB phone',
      {'class': 'enhance', 'why': "a smaller memory use than the console's 12 GB gives: the player's phone has 12 GB with Android in it"}),
+    ('040074A01BF12000', 'the picture follows the window size: no larger than the Game resolution the player chose',
+     {'class': 'enhance', 'why': 'a Game resolution under 1080p, which the console does not have: the game drew its 1920x1080 picture into the smaller window and lost the right and the bottom'}),
     ('040074A01BF12000', 'unit heaps link their units as they are handed out, so a fresh heap takes no memory yet',
      {'class': 'enhance', 'why': "about 1 GB less in use at the start of play (Ounce2NX's measure), for a 12 GB phone"}),
     ('040074A01BF12000', "terrain meshes turn coarse from half the distance while the game's distance LOD is on",

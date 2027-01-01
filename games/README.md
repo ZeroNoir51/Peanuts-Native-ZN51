@@ -343,6 +343,7 @@ One row per profile; the notes are each profile's `README.md`. The table is writ
 | [Xenoblade Chronicles: Definitive Edition](0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | 9.3.1 | Monolith's engine | NVN |
 | [Yoru, Tomosu](0100C2901153C000/README.md) | `0100C2901153C000` | v0 (base, Japanese release) | 9.5.0 | Nippon Ichi Software's engine on nn::gfx (NintendoWare Atk / Font) | NVN |
 | [Yoshi's Crafted World](01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | 4.4.1 | Unreal Engine 4.18 era (Good-Feel) | NVN |
+| [Ys Memoire: Revelations in Celceta](01006E0022D04000/README.md) | `01006E0022D04000` | 1.0.0 (base) | 18.3.2 | Nihon Falcom | NVN |
 
 <!-- end of games table -->
 ## Keys

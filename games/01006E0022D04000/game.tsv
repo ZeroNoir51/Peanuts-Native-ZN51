@@ -1,0 +1,26 @@
+# Ys Memoire: Revelations in Celceta, 1.0.0 (base game), SDK 18.3.2, NVN.
+title_id	01006E0022D04000
+program_id	01006E0022D04000
+name	Ys Memoire: Revelations in Celceta
+ipa	Ys-Memoire-Revelations-in-Celceta.ipa
+app_category	public.app-category.role-playing-games
+
+build	v0	1.0.0	main=bea6d731e07302344795e0469bb05204	subsdk0=14765b1d77b12d8654ea87a61c65e2b1	sdk=f118ae1c2e7728471aaf1a0d58484968
+package	v0
+shader_versions	v0
+modules	main subsdk0 sdk
+romfs_marker	nx_shader/shdlist.csv
+zip_store	.dat:.it3:.itf:.mp4:.opu:.png:.metallib
+
+# From the survey: the same numbers as Atelier Ryza DX (SDK 18.3.2, no system resource)
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM: no system resource, a 39-bit address space
+sys_resource	0x0
+address_space	39
+
+shader_groups	/nx_shader/=nxshader
+shader_note	Ys Memoire: Revelations in Celceta 1.0.0 shaders
+baseline	3

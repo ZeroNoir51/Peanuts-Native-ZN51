@@ -5,11 +5,11 @@ Base game 1.0.0, SDK 18.3.2, rendering with NVN. Modules `main`, `subsdk0` (the 
 
 ## Status
 
-Starts and plays, as the player who tried the first kit (0.1.0) reports. No log, no frame times and no long run yet.
+Starts and plays the intro up to Adol's first appearance, as the player who tried the first kit (0.1.0) reports. Nothing after that was tried. No log and no frame times yet.
 
 ## Tested on
 
-- The fork's own device with Peanuts zn51 0.2.3.14 and the kit 0.1.0, 2027-01-01: "it works". The device, the driver and how far it was played were not noted.
+- The fork's own device with Peanuts zn51 0.2.3.14 and the kit 0.1.0, 2027-01-01: the intro, up to where Adol appears. The device and the driver were not noted.
 
 ## Builds
 
@@ -19,6 +19,7 @@ Starts and plays, as the player who tried the first kit (0.1.0) reports. No log,
 
 ## Open
 
+- Everything after the intro: walking, battles, menus, saving and loading.
 - Any update of the game: only the base game is listed.
 - Tessellation: five hull and five domain shaders (`nx_shader/shdlist_PNTriangle.csv` names the PN triangles set). Where the game uses them, and whether those draws are right, is not known.
 - Frame rate, game speed and the memory peak are not measured. No smoke route yet.

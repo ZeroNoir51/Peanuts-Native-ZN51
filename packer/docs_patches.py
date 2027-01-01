@@ -294,6 +294,10 @@ OPTION_LEDGER = [   # (title ID, row, entry)
     ('0100CBF022E18000', 'DM_VK_EAGER_TEX', {'class': 'repair', 'what': "a texture pool slot makes and uploads its texture when the slot is written (vka_tex_desc.c write_tex), offered as an option and recommended on every driver",
      'why': "the arena's one-time light-probe bake samples bindless texture pool slots on their first frame; without the uploads they read empty black and the players and crowd stay unlit",
      'retire': "replay: an image made and uploaded for a pool slot before the first draw or dispatch that samples it, for every game, so no profile needs every registered texture made"}),
+    ('040074A01BF12000', 'DM_DKB_NO_SHADOWS', {'class': 'choice', 'what': "an option_patch word that leaves out the sun's shadow passes (Ounce2NX's Shadow map: Off)",
+     'why': "a player option, off by default: the shadow passes are about half of a level's draws, and a 12 GB phone may want the speed more than the shadows"}),
+    ('040074A01BF12000', 'DM_DKB_LOW_LOD', {'class': 'choice', 'what': "option_patch words that turn the terrain's distance LOD on and halve the models' distance steps (Ounce2NX's Level of detail: Lower)",
+     'why': "a player option, off by default: coarser terrain and models far away for less vertex load"}),
     ('0100CBF022E18000', 'DM_NBA_MYCAREER_OFFLINE', {'class': 'choice', 'what': "option_patch words that keep MyCAREER on the game's own offline code: the menu, save, build editor and save-load stops go through, and the chapter that would enter the online City plays the career's next scheduled game instead (MyCareer_PlayNextGame)",
      'why': "a player option, off by default: without a network the game refuses MyCAREER and a loaded career waits for the City's world server for good; the option trades the City, its story scenes and online rewards for an offline season"}),
 ]
@@ -301,6 +305,14 @@ _TSB_CHECK = ("a check, not a fix and no repair: the rewriter's Unity 2018 Threa
               "and the profile's `rule unity_tsb <count>` row only makes a rewrite where it changes fewer loads than the cut rows it listed until 2026-12-07 a [RED] line")
 _NIER = {'class': 'enhance', 'why': '60 fps and its dynamic-resolution floor: the console runs it at 30'}
 PATCH_LEDGER = [   # (title ID, the BINDING entry's 'what', entry {'class', 'why'[, 'retire': a repair's only]})
+    ('040074A01BF12000', "sead's frame-rate controller's place for v458752, named whatever the search finds",
+     {'class': 'enhance', 'why': "the game's speed follows the measured frame rate, which the console never needs"}),
+    ('040074A01BF12000', 'textures from files load without their levels over 512, to fit a 12 GB phone',
+     {'class': 'enhance', 'why': "a smaller memory use than the console's 12 GB gives: the player's phone has 12 GB with Android in it"}),
+    ('040074A01BF12000', 'unit heaps link their units as they are handed out, so a fresh heap takes no memory yet',
+     {'class': 'enhance', 'why': "about 1 GB less in use at the start of play (Ounce2NX's measure), for a 12 GB phone"}),
+    ('040074A01BF12000', "terrain meshes turn coarse from half the distance while the game's distance LOD is on",
+     {'class': 'enhance', 'why': 'a part of the Simpler distant terrain option; without it the game leaves the distance LOD off in play and the distances are not read'}),
     ('0100AE00096EA000', 'Hyrule Warriors: Definitive Edition menu timing',
      {'class': 'enhance', 'why': 'optional lower FPS caps with normal menu timing; the game keeps its own pacing otherwise'}),
     ('0100152000022000', 'extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records',

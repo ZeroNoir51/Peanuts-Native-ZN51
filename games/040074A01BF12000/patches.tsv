@@ -1,0 +1,331 @@
+format	1
+# Donkey Kong Bananza, update v458752: the rewriter's patches of its main (games/README.md, patches.tsv).
+# The frame rate gate comes from Peanuts' earlier profile of this game. The three stubs are Ounce2NX's (https://github.com/feiyunwill/Ounce2NX, games/bananza/asm:
+# 10-texture-cap, 20-unit-heap, 75-terrain-lod), MIT License, Copyright (c) 2026 Ounce2NX contributors, changed for this host:
+# - the texture stub signs the return address itself (pacibsp): a phone's CPU checks it, a Switch 1's has no such instruction; only its 512 cap is taken;
+# - the unit heap's allocation stub goes back with a branch, not a return.
+# Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without
+# restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+# Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+# Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+# PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+# ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+obs	e25c90c1c136638885659fd55bf8a03b	0x204b20	0x52a81b	1ad50d08	sead's frame-rate controller: 60 / interval (w8 / w21, the controller in x20); the host makes it the measured rate (hle_fpslock.c sead_rate)
+# texcap
+step_site	e25c90c1c136638885659fd55bf8a03b	0x1f0624	7f2303d5
+step_label	e25c90c1c136638885659fd55bf8a03b	c512
+step_word	e25c90c1c136638885659fd55bf8a03b	52800129	mov w9, #9
+step_word	e25c90c1c136638885659fd55bf8a03b	b4000922	cbz x2, #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	b4000903	cbz x3, #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	f940384a	ldr x10, [x2, #0x70]
+step_word	e25c90c1c136638885659fd55bf8a03b	b40008ca	cbz x10, #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	f940014a	ldr x10, [x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	eb03015f	cmp x10, x3
+step_word	e25c90c1c136638885659fd55bf8a03b	54000861	b.ne #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	79402c4a	ldrh w10, [x2, #0x16]
+step_word	e25c90c1c136638885659fd55bf8a03b	7100415f	cmp w10, #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	54000808	b.hi #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	d10603ff	sub sp, sp, #0x180
+step_word	e25c90c1c136638885659fd55bf8a03b	a9007bfd	stp x29, x30, [sp]
+step_word	e25c90c1c136638885659fd55bf8a03b	910003fd	mov x29, sp
+step_word	e25c90c1c136638885659fd55bf8a03b	a90107e0	stp x0, x1, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9020fe2	stp x2, x3, [sp, #0x20]
+step_word	e25c90c1c136638885659fd55bf8a03b	a90317e4	stp x4, x5, [sp, #0x30]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9045bf4	stp x20, x22, [sp, #0x40]
+step_word	e25c90c1c136638885659fd55bf8a03b	2a0903f4	mov w20, w9
+step_word	e25c90c1c136638885659fd55bf8a03b	d2800016	mov x22, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	aa0203e9	mov x9, x2
+step_word	e25c90c1c136638885659fd55bf8a03b	94000037	bl #0x130
+step_word	e25c90c1c136638885659fd55bf8a03b	340005c0	cbz w0, #0x110
+step_word	e25c90c1c136638885659fd55bf8a03b	f94013e9	ldr x9, [sp, #0x20]
+step_word	e25c90c1c136638885659fd55bf8a03b	910183ea	add x10, sp, #0x60
+step_word	e25c90c1c136638885659fd55bf8a03b	5280014b	mov w11, #0xa
+step_word	e25c90c1c136638885659fd55bf8a03b	a8c1352c	ldp x12, x13, [x9], #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	a881354c	stp x12, x13, [x10], #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	7100056b	subs w11, w11, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54ffffa1	b.ne #0x68
+step_word	e25c90c1c136638885659fd55bf8a03b	910183e9	add x9, sp, #0x60
+step_word	e25c90c1c136638885659fd55bf8a03b	79402d2a	ldrh w10, [x9, #0x16]
+step_word	e25c90c1c136638885659fd55bf8a03b	4b00014b	sub w11, w10, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	79002d2b	strh w11, [x9, #0x16]
+step_word	e25c90c1c136638885659fd55bf8a03b	2944b52c	ldp w12, w13, [x9, #0x24]
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac0258c	lsr w12, w12, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	7100019f	cmp w12, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9f158c	csinc w12, w12, wzr, ne
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac025ad	lsr w13, w13, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	710001bf	cmp w13, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9f15ad	csinc w13, w13, wzr, ne
+step_word	e25c90c1c136638885659fd55bf8a03b	2904b52c	stp w12, w13, [x9, #0x24]
+step_word	e25c90c1c136638885659fd55bf8a03b	b940512c	ldr w12, [x9, #0x50]
+step_word	e25c90c1c136638885659fd55bf8a03b	4b01018c	sub w12, w12, w1
+step_word	e25c90c1c136638885659fd55bf8a03b	b900512c	str w12, [x9, #0x50]
+step_word	e25c90c1c136638885659fd55bf8a03b	7940692c	ldrh w12, [x9, #0x34]
+step_word	e25c90c1c136638885659fd55bf8a03b	121c2d8c	and w12, w12, #0xfff0
+step_word	e25c90c1c136638885659fd55bf8a03b	2a03018c	orr w12, w12, w3
+step_word	e25c90c1c136638885659fd55bf8a03b	7900692c	strh w12, [x9, #0x34]
+step_word	e25c90c1c136638885659fd55bf8a03b	f940392c	ldr x12, [x9, #0x70]
+step_word	e25c90c1c136638885659fd55bf8a03b	910403ee	add x14, sp, #0x100
+step_word	e25c90c1c136638885659fd55bf8a03b	f900392e	str x14, [x9, #0x70]
+step_word	e25c90c1c136638885659fd55bf8a03b	5280000d	mov w13, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	0b0001af	add w15, w13, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	f86f598f	ldr x15, [x12, w15, uxtw #3]
+step_word	e25c90c1c136638885659fd55bf8a03b	f82d59cf	str x15, [x14, w13, uxtw #3]
+step_word	e25c90c1c136638885659fd55bf8a03b	110005ad	add w13, w13, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	6b0b01bf	cmp w13, w11
+step_word	e25c90c1c136638885659fd55bf8a03b	54ffff63	b.lo #0xd4
+step_word	e25c90c1c136638885659fd55bf8a03b	a94107e0	ldp x0, x1, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a94317e4	ldp x4, x5, [sp, #0x30]
+step_word	e25c90c1c136638885659fd55bf8a03b	aa0903e2	mov x2, x9
+step_word	e25c90c1c136638885659fd55bf8a03b	f94001c3	ldr x3, [x14]
+step_word	e25c90c1c136638885659fd55bf8a03b	9400000b	bl #0x128
+step_word	e25c90c1c136638885659fd55bf8a03b	a9445bf4	ldp x20, x22, [sp, #0x40]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9407bfd	ldp x29, x30, [sp]
+step_word	e25c90c1c136638885659fd55bf8a03b	910603ff	add sp, sp, #0x180
+step_word	e25c90c1c136638885659fd55bf8a03b	d65f03c0	ret
+step_word	e25c90c1c136638885659fd55bf8a03b	a94107e0	ldp x0, x1, [sp, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9420fe2	ldp x2, x3, [sp, #0x20]
+step_word	e25c90c1c136638885659fd55bf8a03b	a94317e4	ldp x4, x5, [sp, #0x30]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9445bf4	ldp x20, x22, [sp, #0x40]
+step_word	e25c90c1c136638885659fd55bf8a03b	a9407bfd	ldp x29, x30, [sp]
+step_word	e25c90c1c136638885659fd55bf8a03b	910603ff	add sp, sp, #0x180
+step_word	e25c90c1c136638885659fd55bf8a03b	d503237f	pacibsp
+step_b	e25c90c1c136638885659fd55bf8a03b	0x1f0628	back to the game
+step_word	e25c90c1c136638885659fd55bf8a03b	52800000	mov w0, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	d2800001	mov x1, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	3940412a	ldrb w10, [x9, #0x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	3600118a	tbz w10, #0, #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	3940452a	ldrb w10, [x9, #0x11]
+step_word	e25c90c1c136638885659fd55bf8a03b	7100095f	cmp w10, #2
+step_word	e25c90c1c136638885659fd55bf8a03b	54001121	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	7940252a	ldrh w10, [x9, #0x12]
+step_word	e25c90c1c136638885659fd55bf8a03b	350010ea	cbnz w10, #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	3941712a	ldrb w10, [x9, #0x5c]
+step_word	e25c90c1c136638885659fd55bf8a03b	7100055f	cmp w10, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54001081	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	2944b12b	ldp w11, w12, [x9, #0x24]
+step_word	e25c90c1c136638885659fd55bf8a03b	2945b92d	ldp w13, w14, [x9, #0x2c]
+step_word	e25c90c1c136638885659fd55bf8a03b	710005bf	cmp w13, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54001001	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	710005df	cmp w14, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54000fc1	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	7100057f	cmp w11, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54000f8b	b.lt #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	7100059f	cmp w12, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54000f4b	b.lt #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	7940312d	ldrh w13, [x9, #0x18]
+step_word	e25c90c1c136638885659fd55bf8a03b	710005bf	cmp w13, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	54000ee1	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	79402d2e	ldrh w14, [x9, #0x16]
+step_word	e25c90c1c136638885659fd55bf8a03b	710009df	cmp w14, #2
+step_word	e25c90c1c136638885659fd55bf8a03b	54000e83	b.lo #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	7940692d	ldrh w13, [x9, #0x34]
+step_word	e25c90c1c136638885659fd55bf8a03b	721c1dbf	tst w13, #0xff0
+step_word	e25c90c1c136638885659fd55bf8a03b	54000e21	b.ne #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	12000dad	and w13, w13, #0xf
+step_word	e25c90c1c136638885659fd55bf8a03b	b9401d2f	ldr w15, [x9, #0x1c]
+step_word	e25c90c1c136638885659fd55bf8a03b	53087df0	lsr w16, w15, #8
+step_word	e25c90c1c136638885659fd55bf8a03b	52800085	mov w5, #4
+step_word	e25c90c1c136638885659fd55bf8a03b	52800086	mov w6, #4
+step_word	e25c90c1c136638885659fd55bf8a03b	52800107	mov w7, #8
+step_word	e25c90c1c136638885659fd55bf8a03b	71006a1f	cmp w16, #0x1a
+step_word	e25c90c1c136638885659fd55bf8a03b	54000260	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	7100761f	cmp w16, #0x1d
+step_word	e25c90c1c136638885659fd55bf8a03b	54000220	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	52800207	mov w7, #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	71006e1f	cmp w16, #0x1b
+step_word	e25c90c1c136638885659fd55bf8a03b	540001c0	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	7100721f	cmp w16, #0x1c
+step_word	e25c90c1c136638885659fd55bf8a03b	54000180	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	71007a1f	cmp w16, #0x1e
+step_word	e25c90c1c136638885659fd55bf8a03b	54000140	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	7100821f	cmp w16, #0x20
+step_word	e25c90c1c136638885659fd55bf8a03b	54000100	b.eq #0x214
+step_word	e25c90c1c136638885659fd55bf8a03b	5100b608	sub w8, w16, #0x2d
+step_word	e25c90c1c136638885659fd55bf8a03b	7100351f	cmp w8, #0xd
+step_word	e25c90c1c136638885659fd55bf8a03b	54000b68	b.hi #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	10000b6a	adr x10, #0x370
+step_word	e25c90c1c136638885659fd55bf8a03b	8b28454a	add x10, x10, w8, uxtw #1
+step_word	e25c90c1c136638885659fd55bf8a03b	39400145	ldrb w5, [x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	39400546	ldrb w6, [x10, #1]
+step_word	e25c90c1c136638885659fd55bf8a03b	12001e82	and w2, w20, #0xff
+step_word	e25c90c1c136638885659fd55bf8a03b	36400094	tbz w20, #8, #0x228
+step_word	e25c90c1c136638885659fd55bf8a03b	12001de8	and w8, w15, #0xff
+step_word	e25c90c1c136638885659fd55bf8a03b	7100191f	cmp w8, #6
+step_word	e25c90c1c136638885659fd55bf8a03b	1a821442	cinc w2, w2, eq
+step_word	e25c90c1c136638885659fd55bf8a03b	52800408	mov w8, #0x20
+step_word	e25c90c1c136638885659fd55bf8a03b	5100056a	sub w10, w11, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	5ac0114a	clz w10, w10
+step_word	e25c90c1c136638885659fd55bf8a03b	4b0a010a	sub w10, w8, w10
+step_word	e25c90c1c136638885659fd55bf8a03b	51000591	sub w17, w12, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	5ac01231	clz w17, w17
+step_word	e25c90c1c136638885659fd55bf8a03b	4b110111	sub w17, w8, w17
+step_word	e25c90c1c136638885659fd55bf8a03b	6b11015f	cmp w10, w17
+step_word	e25c90c1c136638885659fd55bf8a03b	1a918144	csel w4, w10, w17, hi
+step_word	e25c90c1c136638885659fd55bf8a03b	1a8a8228	csel w8, w17, w10, hi
+step_word	e25c90c1c136638885659fd55bf8a03b	4b080088	sub w8, w4, w8
+step_word	e25c90c1c136638885659fd55bf8a03b	7100091f	cmp w8, #2
+step_word	e25c90c1c136638885659fd55bf8a03b	540000e3	b.lo #0x274
+step_word	e25c90c1c136638885659fd55bf8a03b	0b080048	add w8, w2, w8
+step_word	e25c90c1c136638885659fd55bf8a03b	5280014a	mov w10, #0xa
+step_word	e25c90c1c136638885659fd55bf8a03b	6b0a011f	cmp w8, w10
+step_word	e25c90c1c136638885659fd55bf8a03b	1a8a9108	csel w8, w8, w10, ls
+step_word	e25c90c1c136638885659fd55bf8a03b	6b02011f	cmp w8, w2
+step_word	e25c90c1c136638885659fd55bf8a03b	1a828102	csel w2, w8, w2, hi
+step_word	e25c90c1c136638885659fd55bf8a03b	6b020080	subs w0, w4, w2
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9fc000	csel w0, w0, wzr, gt
+step_word	e25c90c1c136638885659fd55bf8a03b	510005ca	sub w10, w14, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	6b0a001f	cmp w0, w10
+step_word	e25c90c1c136638885659fd55bf8a03b	1a8a9000	csel w0, w0, w10, ls
+step_word	e25c90c1c136638885659fd55bf8a03b	34000720	cbz w0, #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	f9403928	ldr x8, [x9, #0x70]
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0802c8	add x8, x22, x8
+step_word	e25c90c1c136638885659fd55bf8a03b	f940010a	ldr x10, [x8]
+step_word	e25c90c1c136638885659fd55bf8a03b	d2800002	mov x2, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	52800004	mov w4, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac42590	lsr w16, w12, w4
+step_word	e25c90c1c136638885659fd55bf8a03b	7100021f	cmp w16, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9f1610	csinc w16, w16, wzr, ne
+step_word	e25c90c1c136638885659fd55bf8a03b	0b060210	add w16, w16, w6
+step_word	e25c90c1c136638885659fd55bf8a03b	51000610	sub w16, w16, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac60a10	udiv w16, w16, w6
+step_word	e25c90c1c136638885659fd55bf8a03b	11001e10	add w16, w16, #7
+step_word	e25c90c1c136638885659fd55bf8a03b	53037e10	lsr w16, w16, #3
+step_word	e25c90c1c136638885659fd55bf8a03b	2a0d03f1	mov w17, w13
+step_word	e25c90c1c136638885659fd55bf8a03b	34000111	cbz w17, #0x2e4
+step_word	e25c90c1c136638885659fd55bf8a03b	5280002f	mov w15, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	1ad121ef	lsl w15, w15, w17
+step_word	e25c90c1c136638885659fd55bf8a03b	53017def	lsr w15, w15, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	6b0f021f	cmp w16, w15
+step_word	e25c90c1c136638885659fd55bf8a03b	54000068	b.hi #0x2e4
+step_word	e25c90c1c136638885659fd55bf8a03b	51000631	sub w17, w17, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	17fffff9	b #0x2c4
+step_word	e25c90c1c136638885659fd55bf8a03b	5280002f	mov w15, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	1ad121ef	lsl w15, w15, w17
+step_word	e25c90c1c136638885659fd55bf8a03b	510005ef	sub w15, w15, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	0b0f0210	add w16, w16, w15
+step_word	e25c90c1c136638885659fd55bf8a03b	0a2f0210	bic w16, w16, w15
+step_word	e25c90c1c136638885659fd55bf8a03b	6b00009f	cmp w4, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	1a830223	csel w3, w17, w3, eq
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac4256f	lsr w15, w11, w4
+step_word	e25c90c1c136638885659fd55bf8a03b	710001ff	cmp w15, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	1a9f15ef	csinc w15, w15, wzr, ne
+step_word	e25c90c1c136638885659fd55bf8a03b	0b0501ef	add w15, w15, w5
+step_word	e25c90c1c136638885659fd55bf8a03b	510005ef	sub w15, w15, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	1ac509ef	udiv w15, w15, w5
+step_word	e25c90c1c136638885659fd55bf8a03b	1b077def	mul w15, w15, w7
+step_word	e25c90c1c136638885659fd55bf8a03b	1100fdef	add w15, w15, #0x3f
+step_word	e25c90c1c136638885659fd55bf8a03b	53067def	lsr w15, w15, #6
+step_word	e25c90c1c136638885659fd55bf8a03b	9bb07def	umull x15, w15, w16
+step_word	e25c90c1c136638885659fd55bf8a03b	d377d9ef	lsl x15, x15, #9
+step_word	e25c90c1c136638885659fd55bf8a03b	f8645911	ldr x17, [x8, w4, uxtw #3]
+step_word	e25c90c1c136638885659fd55bf8a03b	8b020150	add x16, x10, x2
+step_word	e25c90c1c136638885659fd55bf8a03b	eb10023f	cmp x17, x16
+step_word	e25c90c1c136638885659fd55bf8a03b	54000161	b.ne #0x364
+step_word	e25c90c1c136638885659fd55bf8a03b	6b00009f	cmp w4, w0
+step_word	e25c90c1c136638885659fd55bf8a03b	54000042	b.hs #0x348
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0f0021	add x1, x1, x15
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0f0042	add x2, x2, x15
+step_word	e25c90c1c136638885659fd55bf8a03b	11000484	add w4, w4, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	6b0e009f	cmp w4, w14
+step_word	e25c90c1c136638885659fd55bf8a03b	54fffa63	b.lo #0x2a0
+step_word	e25c90c1c136638885659fd55bf8a03b	b940512f	ldr w15, [x9, #0x50]
+step_word	e25c90c1c136638885659fd55bf8a03b	eb0f005f	cmp x2, x15
+step_word	e25c90c1c136638885659fd55bf8a03b	54000060	b.eq #0x36c
+step_word	e25c90c1c136638885659fd55bf8a03b	52800000	mov w0, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	d2800001	mov x1, #0
+step_word	e25c90c1c136638885659fd55bf8a03b	d65f03c0	ret
+step_word	e25c90c1c136638885659fd55bf8a03b	04050404	table of ASTC block sizes
+step_word	e25c90c1c136638885659fd55bf8a03b	05060505	table of ASTC block sizes
+step_word	e25c90c1c136638885659fd55bf8a03b	05080606	table of ASTC block sizes
+step_word	e25c90c1c136638885659fd55bf8a03b	08080608	stxrb w8, w8, [x16]
+step_word	e25c90c1c136638885659fd55bf8a03b	060a050a	table of ASTC block sizes
+step_word	e25c90c1c136638885659fd55bf8a03b	0a0a080a	and w10, w0, w10, lsl #2
+step_word	e25c90c1c136638885659fd55bf8a03b	0c0c0a0c	table of ASTC block sizes
+step_put	e25c90c1c136638885659fd55bf8a03b	0x1f0624	b:c512	texture cache: a file texture over 512 loads without its larger levels
+# unitheap
+step_site	e25c90c1c136638885659fd55bf8a03b	0x401da0	6a050051
+step_site	e25c90c1c136638885659fd55bf8a03b	0x1a9d3d4	6a050051
+step_site	e25c90c1c136638885659fd55bf8a03b	0x13e934	c80240f9
+step_label	e25c90c1c136638885659fd55bf8a03b	make
+step_word	e25c90c1c136638885659fd55bf8a03b	5100056a	sub w10, w11, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	937d7d2c	sbfiz x12, x9, #3, #0x20
+step_word	e25c90c1c136638885659fd55bf8a03b	71000d7f	cmp w11, #3
+step_word	e25c90c1c136638885659fd55bf8a03b	fa50a988	ccmp x12, #0x10, #8, ge
+step_word	e25c90c1c136638885659fd55bf8a03b	540001ab	b.lt #0x44
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0c010d	add x13, x8, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0c01ae	add x14, x13, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	d2f4b4af	mov x15, #-0x5a5b000000000000
+step_word	e25c90c1c136638885659fd55bf8a03b	ca0801ef	eor x15, x15, x8
+step_word	e25c90c1c136638885659fd55bf8a03b	a9003d0e	stp x14, x15, [x8]
+step_word	e25c90c1c136638885659fd55bf8a03b	f90001bf	str xzr, [x13]
+step_word	e25c90c1c136638885659fd55bf8a03b	f940728f	ldr x15, [x20, #0xe0]
+step_word	e25c90c1c136638885659fd55bf8a03b	cb0c01ef	sub x15, x15, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	a90e368f	stp x15, x13, [x20, #0xe0]
+step_word	e25c90c1c136638885659fd55bf8a03b	aa1303e0	mov x0, x19
+step_word	e25c90c1c136638885659fd55bf8a03b	aa1403e1	mov x1, x20
+step_b	e25c90c1c136638885659fd55bf8a03b	0x401e24	back to the game
+step_word	e25c90c1c136638885659fd55bf8a03b	3400008b	cbz w11, #0x54
+step_word	e25c90c1c136638885659fd55bf8a03b	f100419f	cmp x12, #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	5400004b	b.lt #0x54
+step_word	e25c90c1c136638885659fd55bf8a03b	f900051f	str xzr, [x8, #8]
+step_b	e25c90c1c136638885659fd55bf8a03b	0x401da4	back to the game
+step_label	e25c90c1c136638885659fd55bf8a03b	free_all
+step_word	e25c90c1c136638885659fd55bf8a03b	5100056a	sub w10, w11, #1
+step_word	e25c90c1c136638885659fd55bf8a03b	937d7d2c	sbfiz x12, x9, #3, #0x20
+step_word	e25c90c1c136638885659fd55bf8a03b	71000d7f	cmp w11, #3
+step_word	e25c90c1c136638885659fd55bf8a03b	fa50a988	ccmp x12, #0x10, #8, ge
+step_word	e25c90c1c136638885659fd55bf8a03b	5400016b	b.lt #0x94
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0c010d	add x13, x8, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0c01ae	add x14, x13, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	d2f4b4af	mov x15, #-0x5a5b000000000000
+step_word	e25c90c1c136638885659fd55bf8a03b	ca0801ef	eor x15, x15, x8
+step_word	e25c90c1c136638885659fd55bf8a03b	a9003d0e	stp x14, x15, [x8]
+step_word	e25c90c1c136638885659fd55bf8a03b	f90001bf	str xzr, [x13]
+step_word	e25c90c1c136638885659fd55bf8a03b	f940726f	ldr x15, [x19, #0xe0]
+step_word	e25c90c1c136638885659fd55bf8a03b	cb0c01ef	sub x15, x15, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	a90e366f	stp x15, x13, [x19, #0xe0]
+step_b	e25c90c1c136638885659fd55bf8a03b	0x1a9d408	back to the game
+step_word	e25c90c1c136638885659fd55bf8a03b	3400008b	cbz w11, #0xa4
+step_word	e25c90c1c136638885659fd55bf8a03b	f100419f	cmp x12, #0x10
+step_word	e25c90c1c136638885659fd55bf8a03b	5400004b	b.lt #0xa4
+step_word	e25c90c1c136638885659fd55bf8a03b	f900051f	str xzr, [x8, #8]
+step_b	e25c90c1c136638885659fd55bf8a03b	0x1a9d3d8	back to the game
+step_label	e25c90c1c136638885659fd55bf8a03b	next
+step_word	e25c90c1c136638885659fd55bf8a03b	f94002c8	ldr x8, [x22]
+step_word	e25c90c1c136638885659fd55bf8a03b	b5000208	cbnz x8, #0xec
+step_word	e25c90c1c136638885659fd55bf8a03b	f9406a6a	ldr x10, [x19, #0xd0]
+step_word	e25c90c1c136638885659fd55bf8a03b	a940314b	ldp x11, x12, [x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	d2f4b4ad	mov x13, #-0x5a5b000000000000
+step_word	e25c90c1c136638885659fd55bf8a03b	ca0a01ad	eor x13, x13, x10
+step_word	e25c90c1c136638885659fd55bf8a03b	eb0d019f	cmp x12, x13
+step_word	e25c90c1c136638885659fd55bf8a03b	54000141	b.ne #0xec
+step_word	e25c90c1c136638885659fd55bf8a03b	b940ce6c	ldr w12, [x19, #0xcc]
+step_word	e25c90c1c136638885659fd55bf8a03b	f9406e6d	ldr x13, [x19, #0xd8]
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0d014d	add x13, x10, x13
+step_word	e25c90c1c136638885659fd55bf8a03b	8b0c016e	add x14, x11, x12
+step_word	e25c90c1c136638885659fd55bf8a03b	eb0d01df	cmp x14, x13
+step_word	e25c90c1c136638885659fd55bf8a03b	54000088	b.hi #0xec
+step_word	e25c90c1c136638885659fd55bf8a03b	f900014e	str x14, [x10]
+step_word	e25c90c1c136638885659fd55bf8a03b	f900017f	str xzr, [x11]
+step_word	e25c90c1c136638885659fd55bf8a03b	aa0b03e8	mov x8, x11
+step_b	e25c90c1c136638885659fd55bf8a03b	0x13e938	back to the game
+step_put	e25c90c1c136638885659fd55bf8a03b	0x401da0	b:make	unit heap made: its units are linked as they are handed out
+step_put	e25c90c1c136638885659fd55bf8a03b	0x1a9d3d4	b:free_all	unit heap emptied: linked lazily again
+step_put	e25c90c1c136638885659fd55bf8a03b	0x13e934	b:next	unit heap allocation: goes on at the bump pointer
+# lod
+step_site	e25c90c1c136638885659fd55bf8a03b	0x1730dc	68264b29
+step_label	e25c90c1c136638885659fd55bf8a03b	terrain_half
+step_word	e25c90c1c136638885659fd55bf8a03b	1e2c1001	fmov s1, #0.50000000
+step_word	e25c90c1c136638885659fd55bf8a03b	bd410260	ldr s0, [x19, #0x100]
+step_word	e25c90c1c136638885659fd55bf8a03b	1e210800	fmul s0, s0, s1
+step_word	e25c90c1c136638885659fd55bf8a03b	bd010260	str s0, [x19, #0x100]
+step_word	e25c90c1c136638885659fd55bf8a03b	bd411e60	ldr s0, [x19, #0x11c]
+step_word	e25c90c1c136638885659fd55bf8a03b	1e210800	fmul s0, s0, s1
+step_word	e25c90c1c136638885659fd55bf8a03b	bd011e60	str s0, [x19, #0x11c]
+step_word	e25c90c1c136638885659fd55bf8a03b	294b2668	ldp w8, w9, [x19, #0x58]
+step_b	e25c90c1c136638885659fd55bf8a03b	0x1730e0	back to the game
+step_put	e25c90c1c136638885659fd55bf8a03b	0x1730dc	b:terrain_half	terrain mesh set-up: coarser meshes from half the distance (used only while its distance LOD is on)
+binding	what=sead's frame-rate controller's place for v458752, named whatever the search finds	now=build	goal=build	purpose=frame rate	why=an override of the rewriter's search (nso_code.py sead_find), which finds the same place by the controller's code
+binding	what=textures from files load without their levels over 512, to fit a 12 GB phone	now=build	goal=game	purpose=memory	why=the game's own texture cache at fixed addresses of this build; a function fingerprint could carry it over the updates
+binding	what=unit heaps link their units as they are handed out, so a fresh heap takes no memory yet	now=build	goal=game	purpose=memory	why=the game's own heap class at fixed addresses of this build; function fingerprints could carry it
+binding	what=terrain meshes turn coarse from half the distance while the game's distance LOD is on	now=build	goal=game	purpose=rendering	why=the game's own voxel mesh set-up at a fixed address of this build
